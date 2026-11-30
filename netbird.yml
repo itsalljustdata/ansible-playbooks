@@ -53,7 +53,14 @@
           cmd: which netbird
         register: netbird_which_after
         changed_when: false
-        failed_when: true
+        failed_when: false
+
+      - name: Require NetBird binary after installation
+        ansible.builtin.assert:
+          that:
+            - netbird_which_after.rc == 0
+            - netbird_which_after.stdout | trim | length > 0
+          fail_msg: "NetBird installation completed, but netbird was not found on PATH."
 
       - name: Update NetBird binary fact
         ansible.builtin.set_fact:
