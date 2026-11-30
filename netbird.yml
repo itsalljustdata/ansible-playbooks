@@ -3,20 +3,23 @@
   hosts: 127.0.0.1
   connection: local
   gather_facts: true
-  become: true
+  become: false
 
   vars:
 
     debug_display_on: "{{ debug_display | default(false) }}"
 
-    netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
+    param_netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
+    param_netbird_extra_args: "{{ netbird_extra_args | [] }}"
+    extra_args_str: "{{ param_netbird_extra_args | join(' ') }}"
+    
 
   pre_tasks:
     - name: Require a NetBird setup key
       ansible.builtin.assert:
         that:
-          - netbird_setup_key is defined
-          - netbird_setup_key | trim | length > 0
+          - param_netbird_setup_key is defined
+          - param_netbird_setup_key | trim | length > 0
         fail_msg: "Provide netbird_setup_key through -e or NETBIRD_SETUP_KEY."
 
   tasks:
@@ -106,7 +109,8 @@
             - "{{ netbird_bin }}"
             - up
             - --setup-key
-            - "{{ netbird_setup_key }}"
+            - "{{ param_netbird_setup_key }}"
+            - "{{ extra_args_str }}"
 
       - name: Verify NetBird status
         ansible.builtin.command:
