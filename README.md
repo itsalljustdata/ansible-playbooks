@@ -23,13 +23,14 @@ ansible-playbook -i localhost, -c local <playbook>.yml
 
 ## Playbooks
 
+- `cloudflared.yml` — installs Cloudflared and optionally installs the systemd tunnel service
+- `docker.yml` — installs Docker and adds a user to the Docker group
+- `docker-locations.yml` - updates Docker folders to mounted block volume location
+- `mount-block-volumes.yml` — starts block-volume automount units and waits for mount paths
+- `netbird.yml` — enrolls the machine in NetBird using a setup key
 - `ssh-configure.yml` — configures SSH listening ports and authorized keys
 - `ssh-firewall-ufw.yml` — installs and configures UFW for SSH access
-- `mount-block-volumes.yml` — starts block-volume automount units and waits for mount paths
-- `docker.yml` — installs Docker and adds a user to the Docker group
 - `zsh.yml` — installs Zsh and Oh My Zsh for a target user
-- `cloudflared.yml` — installs Cloudflared and optionally installs the systemd tunnel service
-- `netbird.yml` — enrolls the machine in NetBird using a setup key
 
 ## Common Variables
 
