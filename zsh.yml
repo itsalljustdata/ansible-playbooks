@@ -5,7 +5,7 @@
   become: false
   vars:
 
-    debug_display_on: "{{ debug_display | default(true) }}"
+    debug_display_on: "{{ debug_display | default(false) }}"
     
     env_user: "{{ ansible_facts['env']['USER'] }}"
     i_am_root: "{{ env_user == 'root' }}"

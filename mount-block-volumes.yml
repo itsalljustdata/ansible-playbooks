@@ -4,12 +4,12 @@
   connection: local
   become: true
   vars:
-    debug_display_on: "{{ debug_display | default(true) }}"
+    debug_display_on: "{{ debug_display | default(false) }}"
 
     theMountpoints: "{{ mountpoints | default([]) }}"
 
   pre_tasks:
-  
+
     - name: Debug automounts
       ansible.builtin.debug:
         msg: "{{ theMountpoints }}"

@@ -7,7 +7,7 @@
 
   vars:
 
-    debug_display_on: "{{ debug_display | default(true) }}"
+    debug_display_on: "{{ debug_display | default(false) }}"
 
     netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
 

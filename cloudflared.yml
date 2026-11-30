@@ -3,7 +3,7 @@
   hosts: 127.0.0.1
   connection: local
   vars:
-    debug_display_on: "{{ debug_display | default(true) }}"
+    debug_display_on: "{{ debug_display | default(false) }}"
 
     this_user: "{{ ansible_facts['env']['USER'] }}"
 
