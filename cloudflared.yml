@@ -3,7 +3,7 @@
   hosts: 127.0.0.1
   connection: local
   vars:
-    debug_display: true
+    debug_display_on: "{{ debug_display | default(true) }}"
 
     this_user: "{{ ansible_facts['env']['USER'] }}"
 
@@ -26,13 +26,13 @@
           compose_env_file: "{{ compose_env_file }}"
           compose_file: "{{ compose_file }}"
 
-      when: debug_display
+      when: debug_display_on
     - name: Display token
       ansible.builtin.debug:
         msg:
           tunnel_token: "{{ tunnel_token }}"
       when:
-        - debug_display
+        - debug_display_on
         - tunnel_token is defined
         - tunnel_token | trim | length > 0
 
@@ -106,7 +106,7 @@
       ansible.builtin.debug:
         msg:
           cloudflared_compose_stack: "{{ cloudflared_compose_stack }}"
-      when: debug_display
+      when: debug_display_on
 
     - name: Check whether cloudflared Compose stack exists
       ansible.builtin.set_fact:
@@ -181,7 +181,7 @@
         failed_when: false
 
       - name: Start cloudflared Compose stack
-        become: not ('docker' in user_groups.stdout)
+        become: "{{ 'docker' not in user_groups.stdout }}"
         ansible.builtin.command:
           cmd: bash -c "cd \"{{ compose_folder }}\" && docker compose up -d"
         when: 
