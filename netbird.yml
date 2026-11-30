@@ -72,10 +72,8 @@
         when: debug_display_on
 
     - name: Check NetBird enrollment status
-      ansible.builtin.command:
-        argv:
-          - "{{ netbird_bin }}"
-          - status
+      ansible.builtin.shell:
+        cmd: "{{ netbird_bin }} status --json | jq '.'"
       register: netbird_status
       changed_when: false
       failed_when: false
@@ -110,10 +108,8 @@
             - "{{ netbird_setup_key }}"
 
       - name: Verify NetBird status
-        ansible.builtin.command:
-          argv:
-            - "{{ netbird_bin }}"
-            - status
+        ansible.builtin.shell:
+          cmd: "{{ netbird_bin }} status --json | jq '.'"
         register: netbird_status_after
         changed_when: false
 
