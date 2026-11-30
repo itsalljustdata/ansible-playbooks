@@ -103,23 +103,34 @@
       when: enrollment_required
       block:
 
+      - name: set enroll command
+        ansible.builtin.set_fact:
+          netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
+
+      - name: Display enroll command
+        when: debug_display_on
+        ansible.builtin.debug:
+          msg: "{{ netbird_enroll_cmd }}"
+
       - name: Enroll current machine with setup key
         ansible.builtin.command:
-          argv:
-            - "{{ netbird_bin }}"
-            - up
-            - --setup-key
-            - "{{ param_netbird_setup_key }}"
-            - "{{ extra_args_str }}"
+          cmd: "{{ netbird_enroll_cmd }}"
 
       - name: Verify NetBird status
         ansible.builtin.command:
           argv:
             - "{{ netbird_bin }}"
             - status
+            - --yaml
         register: netbird_status_after
         changed_when: false
+
+      - name: Write netbird status after enrollment to a file
+        ansible.builtin.copy:
+          content: "{{ netbird_status_after.stdout }}"
+          dest: "$HOME/netbird_status.yaml"
 
       - name: Display NetBird status (after enrollment)
         ansible.builtin.debug:
           msg: "{{ netbird_status_after.stdout_lines }}"
+        when: debug_display_on
