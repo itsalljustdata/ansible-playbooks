@@ -15,10 +15,10 @@
     ssh_ports_all: "{{ ([param_ssh_port | int] + (param_extra_ssh_port | map('int') | list)) | unique }}"
 
   pre_tasks:
-  
+
     - name: Display Ports
       ansible.builtin.debug:
-        ports: ssh_ports_all
+        var: ssh_ports_all
       when: debug_display_on
 
     - name: Validate SSH ports
