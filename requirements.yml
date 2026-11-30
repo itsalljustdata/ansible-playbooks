@@ -1,4 +1,7 @@
 collections:
   - name: https://github.com/netbirdio/ansible-netbird/releases/download/v1.5.0/community-ansible_netbird-1.5.0.tar.gz
     type: url
+roles:
   - name: zorlin.netbird
+    src: https://github.com/Zorlin/ansible-role-netbird.git
+    scm: git
