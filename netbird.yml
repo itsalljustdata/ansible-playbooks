@@ -53,14 +53,7 @@
           cmd: which netbird
         register: netbird_which_after
         changed_when: false
-        failed_when: false
-
-      - name: Require NetBird binary after installation
-        ansible.builtin.assert:
-          that:
-            - netbird_which_after.rc == 0
-            - netbird_which_after.stdout | trim | length > 0
-          fail_msg: "NetBird installation completed, but netbird was not found on PATH."
+        failed_when: true
 
       - name: Update NetBird binary fact
         ansible.builtin.set_fact:
@@ -72,8 +65,10 @@
         when: debug_display_on
 
     - name: Check NetBird enrollment status
-      ansible.builtin.shell:
-        cmd: "{{ netbird_bin }} status --json | jq '.'"
+      ansible.builtin.command:
+        argv:
+          - "{{ netbird_bin }}"
+          - status
       register: netbird_status
       changed_when: false
       failed_when: false
@@ -108,8 +103,10 @@
             - "{{ netbird_setup_key }}"
 
       - name: Verify NetBird status
-        ansible.builtin.shell:
-          cmd: "{{ netbird_bin }} status --json | jq '.'"
+        ansible.builtin.command:
+          argv:
+            - "{{ netbird_bin }}"
+            - status
         register: netbird_status_after
         changed_when: false
 
