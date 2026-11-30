@@ -132,8 +132,6 @@
               dest: "{{ ansible_facts.getent_passwd[vm_user][4] }}/compose"
               state: link
               force: true
-              owner: "{{ vm_user }}"
-              group: "{{ vm_user }}"
             when: compose_source.stat.isdir | default(false)
 
           - name: Create user git symlink
@@ -142,8 +140,6 @@
               dest: "{{ ansible_facts.getent_passwd[vm_user][4] }}/git"
               state: link
               force: true
-              owner: "{{ vm_user }}"
-              group: "{{ vm_user }}"
             when: git_source.stat.isdir | default(false)
 
         - name: Report Docker location update
