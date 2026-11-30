@@ -131,6 +131,7 @@
 
     - name: Drop existing stack
       when: cloudflared_compose_exists
+      become: "{{ docker_need_to_become }}"
       ansible.builtin.command:
         cmd: docker compose -f "{{ cloudflared_compose_stack.ConfigFiles }}" down
       register: drop_stack_result
