@@ -25,11 +25,11 @@
           docker_user_is_root: "{{ docker_user_is_root }}"
       when: debug_display
 
-    - name: Display env
-      ansible.builtin.debug:
-        msg:
-          env: "{{ ansible_facts['env'] }}"
-      when: debug_display
+    # - name: Display env
+    #   ansible.builtin.debug:
+    #     msg:
+    #       env: "{{ ansible_facts['env'] }}"
+    #   when: debug_display
 
     - name: Check whether Docker executable exists
       ansible.builtin.command:
