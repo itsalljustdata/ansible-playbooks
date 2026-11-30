@@ -34,6 +34,8 @@
             containerd_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/containerd"
             compose_dir: "{{ theMP }}/compose"
             git_dir: "{{ theMP }}/git"
+            containerd_config: /etc/containerd/config.toml
+            docker_daemon_config: /etc/docker/daemon.json
 
         - name: Create Docker and containerd data directories
           ansible.builtin.file:
@@ -46,9 +48,9 @@
             - "{{ docker_data_dir }}"
             - "{{ containerd_data_dir }}"
 
-        - name: Ensure Docker data directory exists
+        - name: Ensure Docker config directory exists
           ansible.builtin.file:
-            path: /etc/docker
+            path: "{{ docker_daemon_config | dirname }}"
             state: directory
             owner: root
             group: root
@@ -56,7 +58,7 @@
 
         - name: Read Docker daemon JSON when present
           ansible.builtin.slurp:
-            src: /etc/docker/daemon.json
+            src: "{{ docker_daemon_config }}"
           register: docker_daemon_json
           failed_when: false
 
@@ -71,22 +73,31 @@
 
         - name: Configure Docker data-root
           ansible.builtin.copy:
-            dest: /etc/docker/daemon.json
+            dest: "{{ docker_daemon_config }}"
             owner: root
             group: root
             mode: "0644"
             content: "{{ docker_daemon_config | combine({'data-root': docker_data_dir}) | to_nice_json }}"
 
+        - name: Ensure containerd configuration directory exists
+          ansible.builtin.file:
+            path: "{{ containerd_config | dirname }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
         - name: Ensure containerd configuration exists
           ansible.builtin.shell:
-            cmd: containerd config default > /etc/containerd/config.toml
-            creates: /etc/containerd/config.toml
+            cmd: containerd config default > "{{ containerd_config }}"
+            creates: "{{ containerd_config }}"
 
         - name: Set containerd root directory
-          ansible.builtin.replace:
-            path: /etc/containerd/config.toml
-            regexp: '^root\s*=.*$'
-            replace: 'root = "{{ containerd_data_dir }}"'
+          ansible.builtin.lineinfile:
+            path: "{{ containerd_config }}"
+            regexp: '^\s*root\s*=.*$'
+            line: 'root = "{{ containerd_data_dir }}"'
+            state: present
 
         - name: Restart containerd and Docker
           ansible.builtin.systemd:
