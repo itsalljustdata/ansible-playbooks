@@ -63,6 +63,22 @@
           - docker_is_installed
         fail_msg: "Docker is required by the cloudflared Ansible playbook but 'docker' was not found on PATH."
 
+    - name: run docker ps
+      ansible.builtin.command:
+        cmd: bash -c "docker ps -a"
+      register: docker_ps_result
+      changed_when: false
+      failed_when: false
+
+    - name: Debug Docker ran ok
+      when: debug_display_on
+      ansible.builtin.debug:
+        msg: "Docker command ran successfully: {{ docker_ps_result.rc == 0 }}"
+
+    - name: Need to become to run Docker
+      ansible.builtin.set_fact:
+        docker_need_to_become: "{{ docker_ps_result.rc != 0 }}"
+
     - name: Get system timezone
       ansible.builtin.command:
         cmd: timedatectl show --property=Timezone --value
@@ -75,6 +91,7 @@
         system_timezone: "{{ system_timezone_result.stdout | default('Etc/UTC') | trim }}"
 
     - name: List Docker Compose stacks
+      become: "{{ docker_need_to_become }}"
       ansible.builtin.command:
         cmd: docker compose ls -a --format json
       register: docker_compose_stacks
@@ -160,8 +177,6 @@
                 network_mode: host
                 env_file: "./{{ compose_env_filename }}"
                 command: "tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}"
-                #sysctls:
-                #  - net.ipv4.ping_group_range={{ the_pgid }} {{ the_pgid }}
 
       - name: Create cloudflared env file
         ansible.builtin.copy:
@@ -173,41 +188,13 @@
             PUID="{{ the_puid }}"
             PGID="{{ the_pgid }}"
 
-      - name: Get Docker group membership
-        ansible.builtin.getent:
-          database: group
-          key: docker
-        register: docker_group_entry
-
-      - name: Determine whether target user is in Docker group
-        ansible.builtin.set_fact:
-          this_user_in_docker_group: >-
-            {{
-              this_user in
-              (docker_group_entry.ansible_facts.getent_group.docker[2].split(',')
-               if docker_group_entry.ansible_facts.getent_group.docker[2] | length > 0
-               else [])
-            }}
-
-      - name: run docker ps
-        ansible.builtin.command:
-          cmd: bash -c "docker ps -a"
-        register: docker_ps_result
-        changed_when: false
-        failed_when: false
-
-      - name: Debug Docker ran ok
-        when: debug_display_on
-        ansible.builtin.debug:
-          msg: "Docker command ran successfully: {{ docker_ps_result.rc == 0 }}"
-
       - name: Start cloudflared Compose stack
-        become: "{{ docker_ps_result.rc != 0 }}"
+        become: "{{ docker_need_to_become }}"
         ansible.builtin.command:
           cmd: bash -c "cd \"{{ compose_folder }}\" && docker compose up -d"
         when:
-          - tunnel_token is defined
-          - tunnel_token | trim | length > 0
+          - the_tunnel_token is defined
+          - the_tunnel_token | trim | length > 0
         register: create_stack_result
         changed_when: create_stack_result.rc == 0
         failed_when: create_stack_result.rc != 0
