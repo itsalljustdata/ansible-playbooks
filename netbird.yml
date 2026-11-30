@@ -46,18 +46,24 @@
         args:
           executable: /bin/bash
         changed_when: true
-        when: netbird_which.rc != 0
 
       - name: Find NetBird binary after installation
         ansible.builtin.command:
           cmd: which netbird
         register: netbird_which_after
         changed_when: false
-        failed_when: true
+        failed_when: false
 
       - name: Update NetBird binary fact
         ansible.builtin.set_fact:
           netbird_bin: "{{ netbird_which_after.stdout | trim }}"
+
+      - name: Assert NetBird binary exists
+        ansible.builtin.assert:
+          that:
+            - netbird_bin is defined
+            - netbird_bin | trim | length > 0
+          fail_msg: "NetBird binary not found after installation."
 
       - name: Display NetBird binary path after installation
         ansible.builtin.debug:

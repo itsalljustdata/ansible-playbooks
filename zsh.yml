@@ -5,7 +5,7 @@
   become: false
   vars:
 
-    debug_display: true
+    debug_display_on: "{{ debug_display | default(true) }}"
     
     env_user: "{{ ansible_facts['env']['USER'] }}"
     i_am_root: "{{ env_user == 'root' }}"
@@ -25,13 +25,7 @@
           env_user: "{{ debug_env_user }}"
           ansible_user: "{{ debug_ansible_user }}"
           ansible_target_user: "{{ debug_ansible_target_user }}"
-      when: debug_display
-
-    - name: Display env
-      ansible.builtin.debug:
-        msg:
-          env_user: "{{ ansible_facts['env'] }}"
-      when: debug_display
+      when: debug_display_on
 
     - name: Gather installed packages
       ansible.builtin.package_facts:
@@ -71,7 +65,7 @@
           ansible.builtin.debug:
             msg:
               ansible_target_home: "{{ ansible_target_home }}"
-          when: debug_display
+          when: debug_display_on
 
         - name: Check whether Oh My Zsh is installed
           ansible.builtin.stat:
@@ -135,4 +129,4 @@
         msg:
           ansible_target_user: "{{ ansible_target_user }}"
           set_zsh_shell: "{{ set_zsh_shell }}"
-      when: debug_display
+      when: debug_display_on
