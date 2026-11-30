@@ -173,18 +173,32 @@
             PUID="{{ the_puid }}"
             PGID="{{ the_pgid }}"
 
-      - name: see if user in docker group
-        ansible.builtin.command:
-          cmd: id -nG "{{ this_user }}"
-        register: user_groups
-        changed_when: false
-        failed_when: false
+      - name: Get Docker group membership
+        ansible.builtin.getent:
+          database: group
+          key: docker
+        register: docker_group_entry
+
+      - name: Determine whether target user is in Docker group
+        ansible.builtin.set_fact:
+          this_user_in_docker_group: >-
+            {{
+              this_user in
+              (docker_group_entry.ansible_facts.getent_group.docker[2].split(',')
+               if docker_group_entry.ansible_facts.getent_group.docker[2] | length > 0
+               else [])
+            }}
+
+      - name: Debug Docker group membership
+        ansible.builtin.debug:
+          msg: "User {{ this_user }} in Docker group: {{ this_user_in_docker_group }}"
+        when: debug_display_on
 
       - name: Start cloudflared Compose stack
-        become: "{{ 'docker' not in user_groups.stdout }}"
+        become: "{{ not this_user_in_docker_group }}"
         ansible.builtin.command:
           cmd: bash -c "cd \"{{ compose_folder }}\" && docker compose up -d"
-        when: 
+        when:
           - tunnel_token is defined
           - tunnel_token | trim | length > 0
         register: create_stack_result
