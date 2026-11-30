@@ -173,7 +173,15 @@
             PUID="{{ the_puid }}"
             PGID="{{ the_pgid }}"
 
+      - name: see if user in docker group
+        ansible.builtin.command:
+          cmd: id -nG "{{ this_user }}"
+        register: user_groups
+        changed_when: false
+        failed_when: false
+
       - name: Start cloudflared Compose stack
+        become: not ('docker' in user_groups.stdout)
         ansible.builtin.command:
           cmd: bash -c "cd \"{{ compose_folder }}\" && docker compose up -d"
         when: 
