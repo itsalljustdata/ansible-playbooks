@@ -36,12 +36,6 @@
         - tunnel_token is defined
         - tunnel_token | trim | length > 0
 
-    - name: Display debug information
-      ansible.builtin.debug:
-        msg:
-          env: "{{ ansible_facts['env'] }}"
-      when: debug_display
-
     - name: Get target user account details
       ansible.builtin.getent:
         database: passwd

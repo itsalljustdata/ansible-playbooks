@@ -100,13 +100,3 @@
         key: "{{ item }}"
       loop: "{{ ssh_authorized_keys }}"
       when: ssh_authorized_keys | length > 0
-
-    - name: Install authorized SSH keys
-      ansible.posix.authorized_key:
-        user: "{{ ssh_user }}"
-        key: "{{ item }}"
-        state: present
-      loop: "{{ ssh_authorized_keys }}"
-      when:
-        - ssh_user != 'root'
-        - ssh_authorized_keys | length > 0
