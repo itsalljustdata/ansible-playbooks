@@ -189,30 +189,20 @@
                else [])
             }}
 
-      - name: Debug this_user_in_docker_group
+      - name: run docker ps
+        ansible.builtin.command:
+          cmd: bash -c "docker ps -a"
+        register: docker_ps_result
+        changed_when: false
+        failed_when: false
+
+      - name: Debug Docker ran ok
         when: debug_display_on
-        block:
-        - name: Debug Docker group membership
-          ansible.builtin.debug:
-            msg: "User {{ this_user }} in Docker group: {{ this_user_in_docker_group }}"
-
-        - name: run docker ps
-          ansible.builtin.command:
-            cmd: bash -c "docker ps -a"
-          register: docker_ps_result
-          changed_when: false
-          failed_when: false
-
-        - name: Debug Docker ran ok
-          ansible.builtin.debug:
-            msg: "Docker command ran successfully: {{ docker_ps_result.rc == 0 }}"
-
-        - name: Debug Docker ps result
-          ansible.builtin.debug:
-            var: docker_ps_result
+        ansible.builtin.debug:
+          msg: "Docker command ran successfully: {{ docker_ps_result.rc == 0 }}"
 
       - name: Start cloudflared Compose stack
-        become: "{{ not this_user_in_docker_group }}"
+        become: "{{ docker_ps_result.rc != 0 }}"
         ansible.builtin.command:
           cmd: bash -c "cd \"{{ compose_folder }}\" && docker compose up -d"
         when:
