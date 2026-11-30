@@ -25,17 +25,29 @@
       changed_when: false
       failed_when: false
 
+    - name: Set Docker and containerd location facts
+      ansible.builtin.set_fact:
+        docker_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/docker"
+        containerd_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/containerd"
+        compose_dir: "{{ theMP }}/compose"
+        git_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/git"
+        containerd_config: /etc/containerd/config.toml
+        docker_daemon_config: /etc/docker/daemon.json
+
+    - name: Report Docker location update
+      ansible.builtin.debug:
+        msg:
+          data_mount_status: "{{ data_mount.stdout }}"
+          containerd_config: "{{ containerd_config }}"
+          docker_daemon_config: "{{ docker_daemon_config }}"
+          docker_data_dir: "{{ docker_data_dir }}"
+          containerd_data_dir: "{{ containerd_data_dir }}"
+          compose_dir: "{{ compose_dir }}"
+          git_dir: "{{ git_dir }}"
+
     - name: Configure Docker locations when the mount is active
       when: data_mount.rc == 0
       block:
-        - name: Set Docker and containerd location facts
-          ansible.builtin.set_fact:
-            docker_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/docker"
-            containerd_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/containerd"
-            compose_dir: "{{ theMP }}/compose"
-            git_dir: "{{ theMP }}/git"
-            containerd_config: /etc/containerd/config.toml
-            docker_daemon_config: /etc/docker/daemon.json
 
         - name: Create Docker and containerd data directories
           ansible.builtin.file:
@@ -141,11 +153,3 @@
               state: link
               force: true
             when: git_source.stat.isdir | default(false)
-
-        - name: Report Docker location update
-          ansible.builtin.debug:
-            msg:
-              docker_data_dir: "{{ docker_data_dir }}"
-              containerd_data_dir: "{{ containerd_data_dir }}"
-              compose_dir: "{{ compose_dir }}"
-              git_dir: "{{ git_dir }}"
