@@ -10,8 +10,13 @@
     debug_display_on: "{{ debug_display | default(false) }}"
 
     param_netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
-    param_netbird_extra_args: "{{ netbird_extra_args | [] }}"
-    extra_args_str: "{{ param_netbird_extra_args | join(' ') }}"
+    param_netbird_extra_args: "{{ netbird_extra_args | default([]) }}"
+    extra_args_str: >-
+      {{
+        param_netbird_extra_args
+        if param_netbird_extra_args is string
+        else (param_netbird_extra_args | join(' '))
+      }}
     
 
   pre_tasks:
