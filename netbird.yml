@@ -1,8 +1,109 @@
-- name: Configure NetBird tenant
-  hosts: localhost
+---
+- name: Enroll current machine in NetBird
+  hosts: 127.0.0.1
   connection: local
   gather_facts: true
+  become: true
+
   vars:
+
+    debug_display: {{ debug_display | default(true) }}
+
     netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
-  roles:
-    - zorlin.netbird
+
+  pre_tasks:
+    - name: Require a NetBird setup key
+      ansible.builtin.assert:
+        that:
+          - netbird_setup_key is defined
+          - netbird_setup_key | trim | length > 0
+        fail_msg: "Provide netbird_setup_key through -e or NETBIRD_SETUP_KEY."
+
+  tasks:
+    - name: Check whether netbird is installed
+      ansible.builtin.command:
+        cmd: which netbird
+      register: netbird_which
+      changed_when: false
+      failed_when: false
+
+    - name: Set NetBird binary fact
+      ansible.builtin.set_fact:
+        netbird_bin: "{{ netbird_which.stdout | trim }}"
+
+    - name: Display NetBird binary path
+      ansible.builtin.debug:
+        msg: "{{ netbird_bin }}"
+      when: debug_display
+
+    - name: Install netbird
+      when: netbird_which.rc != 0
+      block:
+
+      - name: Install NetBird using the official convenience script
+        ansible.builtin.shell:
+          cmd: curl -fsSL https://pkgs.netbird.io/install.sh | sh
+        args:
+          executable: /bin/bash
+        changed_when: true
+        when: netbird_which.rc != 0
+
+      - name: Find NetBird binary after installation
+        ansible.builtin.command:
+          cmd: which netbird
+        register: netbird_which_after
+        changed_when: false
+        failed_when: true
+
+      - name: Update NetBird binary fact
+        ansible.builtin.set_fact:
+          netbird_bin: "{{ netbird_which_after.stdout | trim }}"
+
+      - name: Display NetBird binary path after installation
+        ansible.builtin.debug:
+          msg: "{{ netbird_bin }}"
+        when: debug_display
+
+    - name: Check NetBird enrollment status
+      ansible.builtin.command:
+        argv:
+          - "{{ netbird_bin }}"
+          - status
+      register: netbird_status
+      changed_when: false
+      failed_when: false
+
+    - name: Determine if enrollment is required
+      ansible.builtin.set_fact:
+        enrollment_required: >-
+          "'Management: Connected' not in netbird_status.stdout and
+          ('NeedsLogin' in netbird_status.stdout or 'Not connected' in netbird_status.stdout or netbird_status.rc != 0)"
+
+    - name: Display NetBird status (already enrolled)
+      ansible.builtin.debug:
+        msg: "{{ netbird_status.stdout_lines }}"
+      when: not enrollment_required
+
+    - name: Enroll current machine with NetBird setup key
+      when: enrollment_required
+      block:
+
+      - name: Enroll current machine with setup key
+        ansible.builtin.command:
+          argv:
+            - "{{ netbird_bin }}"
+            - up
+            - --setup-key
+            - "{{ netbird_setup_key }}"
+
+      - name: Verify NetBird status
+        ansible.builtin.command:
+          argv:
+            - "{{ netbird_bin }}"
+            - status
+        register: netbird_status_after
+        changed_when: false
+
+      - name: Display NetBird status (after enrollment)
+        ansible.builtin.debug:
+          msg: "{{ netbird_status_after.stdout_lines }}"
