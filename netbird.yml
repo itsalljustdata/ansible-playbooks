@@ -7,7 +7,7 @@
 
   vars:
 
-    debug_display: {{ debug_display | default(true) }}
+    debug_display: "{{ debug_display | default(true) }}"
 
     netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
 
@@ -76,8 +76,14 @@
     - name: Determine if enrollment is required
       ansible.builtin.set_fact:
         enrollment_required: >-
-          "'Management: Connected' not in netbird_status.stdout and
-          ('NeedsLogin' in netbird_status.stdout or 'Not connected' in netbird_status.stdout or netbird_status.rc != 0)"
+          {{
+            'Management: Connected' not in netbird_status.stdout
+            and (
+              'NeedsLogin' in netbird_status.stdout
+              or 'Not connected' in netbird_status.stdout
+              or netbird_status.rc != 0
+            )
+          }}
 
     - name: Display NetBird status (already enrolled)
       ansible.builtin.debug:
