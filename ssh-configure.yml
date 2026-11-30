@@ -41,7 +41,7 @@
         group: root
         mode: "0644"
         content: |
-          # Managed by Ansible.
+          # Created by Ansible.
           Port 22
           Port {{ ssh_port | int }}
       when: ssh_port | int != 22
@@ -53,7 +53,7 @@
         group: root
         mode: "0600"
         content: |
-          # Managed by Ansible.
+          # Created by Ansible.
           PasswordAuthentication yes
           KbdInteractiveAuthentication yes
           UsePAM yes
