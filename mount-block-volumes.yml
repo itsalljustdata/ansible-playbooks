@@ -4,11 +4,17 @@
   connection: local
   become: true
   vars:
-    debug_display: true
+    debug_display_on: "{{ debug_display | default(true) }}"
 
     theMountpoints: "{{ mountpoints | default([]) }}"
 
-  pre-tasks:
+  pre_tasks:
+  
+    - name: Debug automounts
+      ansible.builtin.debug:
+        msg: "{{ theMountpoints }}"
+      when: debug_display_on
+
     - name: Validate mountpoints
       ansible.builtin.assert:
         that:
@@ -33,9 +39,8 @@
 
     - name: Debug automount units
       ansible.builtin.debug:
-        mp: "{{ theMountpoints }}"
-        units: "{{ automount_units }}"
-      when: debug_display
+        msg: "Mountpoints: {{ theMountpoints }}, Automount Units: {{ automount_units }}"
+      when: debug_display_on
 
     - name: Process Mountpoints
       when: theMountpoints | length > 0
