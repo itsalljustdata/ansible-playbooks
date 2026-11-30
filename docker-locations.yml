@@ -1,0 +1,144 @@
+---
+- name: Configure Docker and containerd data locations
+  hosts: 127.0.0.1
+  connection: local
+  gather_facts: true
+  become: true
+
+  vars:
+    debug_display_on: "{{ debug_display | default(true) }}"
+    theMP: "{{ mount_point | default('/mnt/data') }}"
+    vm_user: "{{ vm_username | default('root') }}"
+
+  pre_tasks:
+    - name: Validate variables
+      ansible.builtin.assert:
+        that:
+          - theMP | trim | length > 0
+          - vm_user | trim | length > 0
+
+  tasks:
+    - name: Check whether the data mount is mounted
+      ansible.builtin.command:
+        cmd: "mountpoint {{ theMP | quote }}"
+      register: data_mount
+      changed_when: false
+      failed_when: false
+
+    - name: Configure Docker locations when the mount is active
+      when: data_mount.rc == 0
+      block:
+        - name: Set Docker and containerd location facts
+          ansible.builtin.set_fact:
+            docker_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/docker"
+            containerd_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/containerd"
+            compose_dir: "{{ theMP }}/compose"
+            git_dir: "{{ theMP }}/git"
+
+        - name: Create Docker and containerd data directories
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            owner: root
+            group: docker
+            mode: "0775"
+          loop:
+            - "{{ docker_data_dir }}"
+            - "{{ containerd_data_dir }}"
+
+        - name: Ensure Docker data directory exists
+          ansible.builtin.file:
+            path: /etc/docker
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Read Docker daemon JSON when present
+          ansible.builtin.slurp:
+            src: /etc/docker/daemon.json
+          register: docker_daemon_json
+          failed_when: false
+
+        - name: Parse Docker daemon JSON
+          ansible.builtin.set_fact:
+            docker_daemon_config: >-
+              {{
+                (docker_daemon_json.content | b64decode | from_json)
+                if docker_daemon_json is not failed and docker_daemon_json.content is defined
+                else {}
+              }}
+
+        - name: Configure Docker data-root
+          ansible.builtin.copy:
+            dest: /etc/docker/daemon.json
+            owner: root
+            group: root
+            mode: "0644"
+            content: "{{ docker_daemon_config | combine({'data-root': docker_data_dir}) | to_nice_json }}"
+
+        - name: Ensure containerd configuration exists
+          ansible.builtin.shell:
+            cmd: containerd config default > /etc/containerd/config.toml
+            creates: /etc/containerd/config.toml
+
+        - name: Set containerd root directory
+          ansible.builtin.replace:
+            path: /etc/containerd/config.toml
+            regexp: '^root\s*=.*$'
+            replace: 'root = "{{ containerd_data_dir }}"'
+
+        - name: Restart containerd and Docker
+          ansible.builtin.systemd:
+            name: "{{ item }}"
+            state: restarted
+            enabled: true
+          loop:
+            - containerd
+            - docker
+
+        - name: Check mount-based compose directory
+          ansible.builtin.stat:
+            path: "{{ compose_dir }}"
+          register: compose_source
+
+        - name: Check mount-based git directory
+          ansible.builtin.stat:
+            path: "{{ git_dir }}"
+          register: git_source
+
+        - name: Get target user home directory
+          ansible.builtin.getent:
+            database: passwd
+            key: "{{ vm_user }}"
+
+        - name: Create symlinks for user directories
+          become: false
+          block:
+          - name: Create user compose symlink
+            ansible.builtin.file:
+              src: "{{ compose_dir }}"
+              dest: "{{ ansible_facts.getent_passwd[vm_user][4] }}/compose"
+              state: link
+              force: true
+              owner: "{{ vm_user }}"
+              group: "{{ vm_user }}"
+            when: compose_source.stat.isdir | default(false)
+
+          - name: Create user git symlink
+            ansible.builtin.file:
+              src: "{{ git_dir }}"
+              dest: "{{ ansible_facts.getent_passwd[vm_user][4] }}/git"
+              state: link
+              force: true
+              owner: "{{ vm_user }}"
+              group: "{{ vm_user }}"
+            when: git_source.stat.isdir | default(false)
+
+        - name: Report Docker location update
+          ansible.builtin.debug:
+            msg:
+              docker_data_dir: "{{ docker_data_dir }}"
+              containerd_data_dir: "{{ containerd_data_dir }}"
+              compose_dir: "{{ compose_dir }}"
+              git_dir: "{{ git_dir }}"
