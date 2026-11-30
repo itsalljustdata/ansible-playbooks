@@ -7,7 +7,7 @@
 
   vars:
 
-    debug_display: "{{ debug_display | default(true) }}"
+    debug_display_on: "{{ debug_display | default(true) }}"
 
     netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
 
@@ -34,7 +34,7 @@
     - name: Display NetBird binary path
       ansible.builtin.debug:
         msg: "{{ netbird_bin }}"
-      when: debug_display
+      when: debug_display_on
 
     - name: Install netbird
       when: netbird_which.rc != 0
@@ -62,7 +62,7 @@
       - name: Display NetBird binary path after installation
         ansible.builtin.debug:
           msg: "{{ netbird_bin }}"
-        when: debug_display
+        when: debug_display_on
 
     - name: Check NetBird enrollment status
       ansible.builtin.command:
