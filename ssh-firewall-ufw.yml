@@ -5,18 +5,33 @@
   become: true
 
   vars:
-    ssh_port: "{{ ssh_port | default(22) }}"
-    extra_ssh_port: "{{ [extra_ssh_port] | default([]) }}"
+
+    debug_display_on: "{{ debug_display | default(true) }}"
+
+
+    param_ssh_port: "{{ ssh_port | default(22) }}"
+    param_extra_ssh_port: "{{ [extra_ssh_port] | default([]) }}"
+
+    ssh_ports_all: "{{ ([param_ssh_port | int] + (param_extra_ssh_port | map('int') | list)) | unique }}"
 
   pre_tasks:
-    - name: Validate SSH port
+    - name: Validate SSH ports
       ansible.builtin.assert:
         that:
-          - ssh_port | int >= 1
-          - ssh_port | int <= 65535
-        fail_msg: "ssh_port must be between 1 and 65535"
+          - ssh_ports_all | length > 0
+          - ssh_ports_all | select('string') | list | length == ssh_ports_all | length
+          - ssh_ports_all | map('int') | select('ge', 1) | list | length == ssh_ports_all | length
+          - ssh_ports_all | map('int') | select('le', 65535) | list | length == ssh_ports_all | length
+        fail_msg: "ssh_port, extra_ssh_port must contain only integer TCP ports between 1 and 65535."
 
   tasks:
+
+
+    - name: Display Ports
+      ansible.builtin.debug:
+        var: ssh_ports_all
+      when: debug_display_on
+
     - name: Gather package facts
       ansible.builtin.package_facts:
         manager: auto
@@ -47,7 +62,7 @@
         rule: allow
         port: "{{ item }}"
         proto: tcp
-      loop: "{{ ([ssh_port | int] + (extra_ssh_port | map('int') | list)) | unique }}"
+      loop: "{{ ssh_ports_all }}"
 
     - name: Enable UFW
       community.general.ufw:
