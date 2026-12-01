@@ -231,6 +231,12 @@
               image: fosrl/pangolin:latest
               container_name: "${CONTAINER_PANGOLIN}"
               restart: unless-stopped
+              deploy:
+                resources:
+                  limits:
+                    memory: 1g
+                  reservations:
+                    memory: 256m
               volumes:
                 - /etc/localtime:/etc/localtime:ro
                 - ./config/pangolin:/app/config
@@ -239,6 +245,12 @@
                 SITE_SECRET: "{{ pangolin_site_secret }}"
               env_file:
                 - "{{ pangolin_install_dir }}/.env"
+              healthcheck:
+                test: ["CMD", "curl", "-f", "http://localhost:3001/api/v1/"]
+                interval: "3s"
+                timeout: "3s"
+                retries: 15
+
 
             gerbil:
               image: fosrl/gerbil:1.0.0
@@ -285,6 +297,15 @@
           networks:
             default:
               name: pangolin
+
+    - name: Pull Pangolin stack
+      become: "{{ docker_need_to_become }}"
+      ansible.builtin.command:
+        chdir: "{{ pangolin_install_dir }}"
+        cmd: docker compose pull -q
+      register: pangolin_pull
+      changed_when: pangolin_pull.rc == 0
+      failed_when: pangolin_pull.rc != 0
 
     - name: Start Pangolin stack
       become: "{{ docker_need_to_become }}"
