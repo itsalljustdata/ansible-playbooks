@@ -14,7 +14,7 @@
 
 
     theMP: "{{ mount_point | default('') }}"
-    this_host: "{{ this_host | default(ansible_facts['hostname'] | default('localhost')) }}"
+    param_this_host: "{{ this_host | default(ansible_facts['hostname'] | default('localhost')) }}"
     pangolin_deploy_user: "{{ pangolin_deploy_user | default(ansible_facts['env']['USER'] | default('root')) }}"
     pangolin_log_level: "{{ pangolin_log_level | default('INFO') }}"
     pangolin_cert_resolver: "{{ pangolin_cert_resolver | default('letsencrypt') }}"
@@ -52,11 +52,10 @@
 
         - name: Set pangolin_install_dir from mount point
           set_fact:
-            pangolin_install_dir_set: true
-            pangolin_install_dir: "{{ (theMP ~ '/compose/pangolin/' ~ this_host) | quote }}"  
+            pangolin_install_dir: "{{ (theMP ~ '/compose/pangolin/' ~ param_this_host) | quote }}"  
 
     - name: Set pangolin_install_dir to default value
-      when: pangolin_install_dir_set is not defined
+      when: pangolin_install_dir is not defined
       set_fact:
         pangolin_install_dir: "/opt/pangolin"
 
