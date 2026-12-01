@@ -48,7 +48,7 @@
   when: desired_compose_exists
   become: "{{ docker_need_to_become }}"
   ansible.builtin.command:
-    cmd: docker compose -f "{{ desired_compose_stack.ConfigFiles }}" down
+    cmd: docker compose -f "{{ desired_compose_stack.ConfigFiles }}" down --volumes || true
   register: drop_stack_result
   changed_when: drop_stack_result.rc == 0
   failed_when: drop_stack_result.rc != 0
