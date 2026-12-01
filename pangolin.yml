@@ -115,7 +115,7 @@
               cert_resolver: "{{ pangolin_cert_resolver }}"
 
           server:
-            secret: "{{ pangolin_secret }}"
+            secret: "{{ pangolin_site_secret }}"
             cors:
               origins:
                 - "{{ pangolin_cors_origin }}"
@@ -209,13 +209,6 @@
         owner: "{{ pangolin_deploy_user }}"
         group: "{{ pangolin_deploy_user }}"
         mode: "0600"
-    # user_passwd_entry: "{{ ansible_facts.getent_passwd[target_vm_user] }}"
-    # user_password_field: "{{ ansible_facts.getent_passwd[target_vm_user][0] }}"
-    # user_uid: "{{ ansible_facts.getent_passwd[target_vm_user][1] }}"
-    # user_gid: "{{ ansible_facts.getent_passwd[target_vm_user][2] }}"
-    # user_gecos: "{{ ansible_facts.getent_passwd[target_vm_user][3] }}"
-    # user_home: "{{ ansible_facts.getent_passwd[target_vm_user][4] }}"
-    # user_shell: "{{ ansible_facts.getent_passwd[target_vm_user][5] }}"
         content: |
           TZ={{ system_timezone }}
           PUID={{ user_uid }}
@@ -239,6 +232,7 @@
               container_name: "${CONTAINER_PANGOLIN}"
               restart: unless-stopped
               volumes:
+                - /etc/localtime:/etc/localtime:ro
                 - ./config/pangolin:/app/config
               environment:
                 SITE_ID: "{{ pangolin_site_id }}"
@@ -259,6 +253,7 @@
                 - --remoteConfig=http://pangolin:3001/api/v1/gerbil/get-config
                 - --reportBandwidthTo=http://pangolin:3001/api/v1/gerbil/receive-bandwidth
               volumes:
+                - /etc/localtime:/etc/localtime:ro
                 - ./config/gerbil:/var/config
               cap_add:
                 - NET_ADMIN
@@ -281,6 +276,7 @@
               command:
                 - --configFile=/etc/traefik/traefik_config.yml
               volumes:
+                - /etc/localtime:/etc/localtime:ro
                 - ./config/traefik:/etc/traefik:ro
                 - ./config/letsencrypt:/letsencrypt
               env_file:
