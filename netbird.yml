@@ -107,7 +107,7 @@
 
     - name: set enroll command
       ansible.builtin.set_fact:
-        netbird_enroll_cmd: "{{ netbird_bin }} down;{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
+        netbird_enroll_cmd: "{{ netbird_bin }} down 2>/dev/null || true;{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
 
     - name: Enroll current machine with NetBird setup key
       when: enrollment_required
