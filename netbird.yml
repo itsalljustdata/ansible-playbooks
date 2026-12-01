@@ -167,6 +167,7 @@
           msg: "{{ netbird_enroll_cmd }}"
 
       - name: Enroll current machine with setup key
+        become: true
         ansible.builtin.command:
           cmd: "{{ netbird_enroll_cmd }}"
 
