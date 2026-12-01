@@ -8,12 +8,13 @@
   vars:
     pangolin_dashboard_url: "{{ pangolin_dashboard_url | default('') }}"
     pangolin_base_domain: "{{ pangolin_base_domain | default('') }}"
-    pangolin_secret: "{{ pangolin_secret | default('') }}"
+    pangolin_site_id: "{{ pangolin_site_id | default('') }}"
+    pangolin_site_secret: "{{ pangolin_site_secret | default('') }}"
     pangolin_admin_email: "{{ pangolin_admin_email | default('') }}"
 
 
     theMP: "{{ mount_point | default('') }}"
-    this_host: "{{ ansible_facts['hostname'] | default('localhost') }}"
+    this_host: "{{ this_host | default(ansible_facts['hostname'] | default('localhost')) }}"
     pangolin_deploy_user: "{{ pangolin_deploy_user | default(ansible_facts['env']['USER'] | default('root')) }}"
     pangolin_log_level: "{{ pangolin_log_level | default('INFO') }}"
     pangolin_cert_resolver: "{{ pangolin_cert_resolver | default('letsencrypt') }}"
@@ -27,9 +28,9 @@
         that:
           - pangolin_dashboard_url | trim | length > 0
           - pangolin_base_domain | trim | length > 0
-          - pangolin_secret | trim | length > 0
+          - pangolin_site_secret | trim | length > 0
           - pangolin_admin_email | trim | length > 0
-        fail_msg: "Set pangolin_dashboard_url, pangolin_base_domain, pangolin_secret, and pangolin_admin_email."
+        fail_msg: "Set pangolin_dashboard_url, pangolin_base_domain, pangolin_site_secret, and pangolin_admin_email."
 
     - name: Require mount point if mount_point is set
       when: theMP is defined and theMP | trim | length > 0
@@ -204,6 +205,9 @@
               restart: unless-stopped
               volumes:
                 - ./config/pangolin:/app/config
+              environment:
+                SITE_ID: "{{ pangolin_site_id }}"
+                SITE_SECRET: "{{ pangolin_site_secret }}"
 
             gerbil:
               image: fosrl/gerbil:1.0.0
