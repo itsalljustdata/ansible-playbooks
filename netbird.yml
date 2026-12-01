@@ -159,7 +159,7 @@
 
       - name: set enroll command
         ansible.builtin.set_fact:
-          netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} --profile {{ param_netbird_profile_name }} {{ extra_args_str }}"
+          netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
 
       - name: Display enroll command
         when: debug_display_on
