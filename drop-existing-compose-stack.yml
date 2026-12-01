@@ -44,21 +44,30 @@
   ansible.builtin.set_fact:
     desired_compose_exists: "{{ desired_compose_stack is not none }}"
 
-- name: display
+- name: docker_compose_stack_list
   ansible.builtin.debug:
     msg: "{{ docker_compose_stack_list }}"
-- name: display1
+- name: desired_compose_stack
   ansible.builtin.debug:
     msg: "{{ desired_compose_stack }}"
-- name: display2
+- name: desired_compose_exists
   ansible.builtin.debug:
     msg: "{{ desired_compose_exists }}"
+    
+- name: set Drop cmd
+  when: desired_compose_exists
+  ansible.builtin.set_fact:
+    drop_cmd: "docker compose -f \"{{ desired_compose_stack.ConfigFiles }}\" down --volumes"
+
+- name: display drop command
+  ansible.builtin.debug:
+    msg: "{{ drop_cmd }}"
 
 - name: Drop existing stack
-  when: desired_compose_exists
+  when: drop_cmd is defined
   become: "{{ docker_need_to_become }}"
   ansible.builtin.command:
-    cmd: docker compose -f "{{ desired_compose_stack.ConfigFiles }}" down --volumes || true
+    cmd: "{{ drop_cmd }}"
   register: drop_stack_result
   changed_when: drop_stack_result.rc == 0
   failed_when: drop_stack_result.rc != 0
