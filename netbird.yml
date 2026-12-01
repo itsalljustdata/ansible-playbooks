@@ -58,7 +58,7 @@
 
       - name: Find NetBird binary after installation
         ansible.builtin.command:
-          cmd: which netbird
+          cmd: $(basename $(which netbird))
         register: netbird_which_after
         changed_when: false
         failed_when: false
@@ -107,7 +107,7 @@
 
     - name: set enroll command
       ansible.builtin.set_fact:
-        netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
+        netbird_enroll_cmd: "{{ netbird_bin }} down; {{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
 
     - name: Enroll current machine with NetBird setup key
       when: enrollment_required
