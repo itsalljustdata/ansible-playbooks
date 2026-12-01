@@ -44,15 +44,15 @@
   ansible.builtin.set_fact:
     desired_compose_exists: "{{ desired_compose_stack is not none }}"
 
-- name: docker_compose_stack_list
-  ansible.builtin.debug:
-    msg: "{{ docker_compose_stack_list }}"
-- name: desired_compose_stack
-  ansible.builtin.debug:
-    msg: "{{ desired_compose_stack }}"
-- name: desired_compose_exists
-  ansible.builtin.debug:
-    msg: "{{ desired_compose_exists }}"
+# - name: docker_compose_stack_list
+#   ansible.builtin.debug:
+#     msg: "{{ docker_compose_stack_list }}"
+# - name: desired_compose_stack
+#   ansible.builtin.debug:
+#     msg: "{{ desired_compose_stack }}"
+# - name: desired_compose_exists
+#   ansible.builtin.debug:
+#     msg: "{{ desired_compose_exists }}"
     
 - name: set Drop cmd
   when: desired_compose_exists
