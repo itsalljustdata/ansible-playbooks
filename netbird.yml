@@ -11,6 +11,8 @@
 
     param_netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
     param_netbird_extra_args: "{{ netbird_extra_args | default([]) }}"
+    param_netbird_profile_name: "{{ netbird_profile_name | default('default') }}"
+    param_netbird_owner: "{{ netbird_owner | default(lookup('env', 'USER')) }}"
     extra_args_str: >-
       {{
         param_netbird_extra_args
@@ -108,9 +110,39 @@
       when: enrollment_required
       block:
 
+      - name: Create NetBird profile
+        ansible.builtin.command:
+          argv:
+            - "{{ netbird_bin }}"
+            - profile
+            - add
+            - "{{ param_netbird_profile_name }}"
+        become: true
+        register: netbird_profile_claim
+        changed_when: netbird_profile_claim.rc == 0
+        failed_when:
+          - netbird_profile_claim.rc != 0
+          - "'already added' not in (netbird_profile_claim.stderr | lower)"
+
+      - name: Claim NetBird profile
+        ansible.builtin.command:
+          argv:
+            - "{{ netbird_bin }}"
+            - profile
+            - claim
+            - "{{ param_netbird_profile_name }}"
+            - --owner
+            - "{{ param_netbird_owner }}"
+        become: true
+        register: netbird_profile_claim
+        changed_when: netbird_profile_claim.rc == 0
+        failed_when:
+          - netbird_profile_claim.rc != 0
+          - "'already claimed' not in (netbird_profile_claim.stderr | lower)"
+
       - name: set enroll command
         ansible.builtin.set_fact:
-          netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
+          netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} --profile {{ param_netbird_profile_name }} {{ extra_args_str }}"
 
       - name: Display enroll command
         when: debug_display_on
