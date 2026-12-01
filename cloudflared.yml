@@ -50,7 +50,7 @@
     - name: Drop existing Compose stack if present
       ansible.builtin.include_tasks: drop-existing-compose-stack.yml
       vars:
-        stack_name: "{{ stack_name }}"
+        compose_stack_name: "{{ stack_name }}"
 
     - name: Create cloudflared docker 
       block:

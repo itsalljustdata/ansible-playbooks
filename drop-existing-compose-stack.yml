@@ -1,10 +1,10 @@
 ---
-- name: Require stack_name parameter
+- name: Require compose_stack_name parameter
   ansible.builtin.assert:
     that:
-      - stack_name is defined
-      - stack_name | trim | length > 0
-    fail_msg: "stack_name must be supplied and cannot be empty."
+      - compose_stack_name is defined
+      - compose_stack_name | trim | length > 0
+    fail_msg: "compose_stack_name must be supplied and cannot be empty."
 
 - name: Detect Docker access requirements if necessary
   when: docker_need_to_become is not defined
@@ -38,7 +38,7 @@
   ansible.builtin.set_fact:
     desired_compose_stack: "{{ item }}"
   loop: "{{ docker_compose_stack_list }}"
-  when: item.Name | default('') == stack_name
+  when: item.Name | default('') == compose_stack_name
 
 - name: Check whether Compose stack exists
   ansible.builtin.set_fact:
