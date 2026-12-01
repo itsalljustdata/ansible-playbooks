@@ -56,33 +56,10 @@
           executable: /bin/bash
         changed_when: true
 
-      - name: Find NetBird binary after installation
-        ansible.builtin.command:
-          cmd: which netbird
-        register: netbird_which_after
-        changed_when: false
-        failed_when: false
-
-      - name: Update NetBird binary fact
-        ansible.builtin.set_fact:
-          netbird_bin: "{{ netbird_which_after.stdout | trim }}"
-
-      - name: Assert NetBird binary exists
-        ansible.builtin.assert:
-          that:
-            - netbird_bin is defined
-            - netbird_bin | trim | length > 0
-          fail_msg: "NetBird binary not found after installation."
-
-      - name: Display NetBird binary path after installation
-        ansible.builtin.debug:
-          msg: "{{ netbird_bin }}"
-        when: debug_display_on
-
     - name: Check NetBird enrollment status
       ansible.builtin.command:
         argv:
-          - "{{ netbird_bin }}"
+          - netbird
           - status
       register: netbird_status
       changed_when: false
@@ -107,8 +84,8 @@
 
     - name: set enroll command
       ansible.builtin.set_fact:
-        netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
-        
+        netbird_enroll_cmd: "netbird up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
+
     - name: Display enroll command
       when: debug_display_on
       ansible.builtin.debug:
@@ -121,7 +98,7 @@
       - name: Claim NetBird profile
         ansible.builtin.command:
           argv:
-            - "{{ netbird_bin }}"
+            - netbird
             - profile
             - claim
             - default
@@ -137,7 +114,7 @@
       - name: Select NetBird profile
         ansible.builtin.command:
           argv:
-            - "{{ netbird_bin }}"
+            - netbird
             - profile
             - select
             - default
@@ -148,7 +125,7 @@
       - name: Ensure NetBird is logged out before enrollment
         become: true
         ansible.builtin.command:
-          cmd: "{{ netbird_bin }} down"
+          cmd: "netbird down"
         ignore_errors: true
 
       - name: Enroll current machine with setup key
@@ -159,7 +136,7 @@
       - name: Verify NetBird status
         ansible.builtin.command:
           argv:
-            - "{{ netbird_bin }}"
+            - netbird
             - status
             - --yaml
         register: netbird_status_after
