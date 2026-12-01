@@ -68,6 +68,5 @@
   become: "{{ docker_need_to_become }}"
   ansible.builtin.command:
     cmd: "{{ drop_cmd }}"
-  register: drop_stack_result
-  changed_when: drop_stack_result.rc == 0
-  failed_when: drop_stack_result.rc != 0
+  ignore_errors: true
+  
