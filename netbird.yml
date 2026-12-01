@@ -31,7 +31,7 @@
   tasks:
     - name: Check whether netbird is installed
       ansible.builtin.command:
-        cmd: which netbird
+        cmd: $(basename $(which netbird))
       register: netbird_which
       changed_when: false
       failed_when: false
