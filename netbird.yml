@@ -11,7 +11,6 @@
 
     param_netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
     param_netbird_extra_args: "{{ netbird_extra_args | default([]) }}"
-    param_netbird_profile_name: "{{ netbird_profile_name | default('default') }}"
     param_netbird_owner: "{{ netbird_owner | default(lookup('env', 'USER')) }}"
     extra_args_str: >-
       {{
@@ -110,43 +109,13 @@
       when: enrollment_required
       block:
 
-      - name: List NetBird profiles
-        ansible.builtin.command:
-          argv:
-            - "{{ netbird_bin }}"
-            - profile
-            - list
-        become: true
-        register: netbird_profiles
-        changed_when: false
-        failed_when: false
-
-      - name: Determine whether NetBird profile exists
-        ansible.builtin.set_fact:
-          netbird_profile_exists: "{{ param_netbird_profile_name in netbird_profiles.stdout }}"
-
-      - name: Create NetBird profile
-        ansible.builtin.command:
-          argv:
-            - "{{ netbird_bin }}"
-            - profile
-            - add
-            - "{{ param_netbird_profile_name }}"
-        become: true
-        register: netbird_profile_create
-        changed_when: netbird_profile_create.rc == 0
-        failed_when:
-          - netbird_profile_create.rc != 0
-          - "'already added' not in (netbird_profile_create.stderr | lower)"
-        when: not netbird_profile_exists
-
       - name: Claim NetBird profile
         ansible.builtin.command:
           argv:
             - "{{ netbird_bin }}"
             - profile
             - claim
-            - "{{ param_netbird_profile_name }}"
+            - default
             - --owner
             - "{{ param_netbird_owner }}"
         become: true
@@ -155,7 +124,17 @@
         failed_when:
           - netbird_profile_claim.rc != 0
           - "'already claimed' not in (netbird_profile_claim.stderr | lower)"
-        when: not netbird_profile_exists
+
+      - name: Select NetBird profile
+        ansible.builtin.command:
+          argv:
+            - "{{ netbird_bin }}"
+            - profile
+            - select
+            - default
+        become: true
+        register: netbird_profile_select
+        changed_when: netbird_profile_select.rc == 0
 
       - name: set enroll command
         ansible.builtin.set_fact:
