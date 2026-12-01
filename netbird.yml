@@ -107,7 +107,12 @@
 
     - name: set enroll command
       ansible.builtin.set_fact:
-        netbird_enroll_cmd: "{{ netbird_bin }} down 2>/dev/null || true;{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
+        netbird_enroll_cmd: "{{ netbird_bin }} up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
+        
+    - name: Display enroll command
+      when: debug_display_on
+      ansible.builtin.debug:
+        msg: "{{ netbird_enroll_cmd }}"
 
     - name: Enroll current machine with NetBird setup key
       when: enrollment_required
@@ -140,6 +145,11 @@
         register: netbird_profile_select
         changed_when: netbird_profile_select.rc == 0
 
+      - name: Ensure NetBird is logged out before enrollment
+        become: true
+        ansible.builtin.command:
+          cmd: "{{ netbird_bin }} down"
+        ignore_errors: true
 
       - name: Enroll current machine with setup key
         become: true
@@ -164,8 +174,3 @@
         ansible.builtin.debug:
           msg: "{{ netbird_status_after.stdout_lines }}"
         when: debug_display_on
-
-    - name: Display enroll command
-      when: debug_display_on
-      ansible.builtin.debug:
-        msg: "{{ netbird_enroll_cmd }}"
