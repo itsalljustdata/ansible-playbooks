@@ -1,0 +1,11 @@
+---
+- name: Get system timezone
+  ansible.builtin.command:
+    cmd: timedatectl show --property=Timezone --value
+  register: system_timezone_result
+  changed_when: false
+  failed_when: false
+
+- name: Set system timezone fact
+  ansible.builtin.set_fact:
+    system_timezone: "{{ system_timezone_result.stdout | default('Etc/UTC') | trim }}"

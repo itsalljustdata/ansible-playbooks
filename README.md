@@ -28,6 +28,7 @@ ansible-playbook -i localhost, -c local <playbook>.yml
 - `docker-locations.yml` - updates Docker folders to mounted block volume location
 - `mount-block-volumes.yml` — starts block-volume automount units and waits for mount paths
 - `netbird.yml` — enrolls the machine in NetBird using a setup key
+- `pangolin.yml` — deploys Pangolin, Gerbil, and Traefik with Docker Compose
 - `ssh-configure.yml` — configures SSH listening ports and authorized keys
 - `ssh-firewall-ufw.yml` — installs and configures UFW for SSH access
 - `zsh.yml` — installs Zsh and Oh My Zsh for a target user
@@ -52,6 +53,24 @@ NETBIRD_SETUP_KEY='replace-me' ansible-playbook -i localhost, -c local netbird.y
 ## NetBird
 
 The NetBird play uses `netbird_setup_key` or the `NETBIRD_SETUP_KEY` environment variable. It does not create setup keys on the NetBird tenant. Create or retrieve the setup key through NetBird first.
+
+## Pangolin
+
+Run Pangolin with a mandatory dashboard domain, secret, and ACME email:
+
+```bash
+ansible-playbook -i localhost, -c local pangolin.yml \
+  -e '{
+    "pangolin_dashboard_url":"https://pangolin.example.com",
+    "pangolin_base_domain":"example.com",
+    "pangolin_secret":"replace-with-a-long-random-secret",
+    "pangolin_admin_email":"admin@example.com",
+    "pangolin_deploy_user":"badger",
+    "pangolin_install_dir":"/opt/pangolin"
+  }'
+```
+
+The play writes Docker Compose, Pangolin, and Traefik configuration below `pangolin_install_dir` and starts the stack. It also requires ports `80/TCP`, `443/TCP`, and `51820/UDP` to be reachable.
 
 ## Security
 

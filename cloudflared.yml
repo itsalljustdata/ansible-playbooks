@@ -37,106 +37,20 @@
         - tunnel_token | trim | length > 0
 
     - name: Get target user account details
-      ansible.builtin.getent:
-        database: passwd
-        key: "{{ this_user }}"
+      ansible.builtin.include_tasks: get-user-details.yml
+      vars:
+        param_vm_user: "{{ this_user }}"
 
-    - name: Set cloudflared PUID and PGID facts
-      ansible.builtin.set_fact:
-        the_puid: "{{ ansible_facts.getent_passwd[this_user][1] }}"
-        the_pgid: "{{ ansible_facts.getent_passwd[this_user][2] }}"
-      
-    - name: Check whether Docker executable exists
-      ansible.builtin.command:
-        cmd: which docker
-      register: docker_which
-      changed_when: false
-      failed_when: false
-
-    - name: Check whether Docker is installed
-      ansible.builtin.set_fact:
-        docker_is_installed: "{{ docker_which.rc == 0 }}"
-      
-    - name: Require Docker
-      ansible.builtin.assert:
-        that:
-          - docker_is_installed
-        fail_msg: "Docker is required by the cloudflared Ansible playbook but 'docker' was not found on PATH."
-
-    - name: run docker ps
-      ansible.builtin.command:
-        cmd: bash -c "docker ps -a"
-      register: docker_ps_result
-      changed_when: false
-      failed_when: false
-
-    - name: Debug Docker ran ok
-      when: debug_display_on
-      ansible.builtin.debug:
-        msg: "Docker command ran successfully: {{ docker_ps_result.rc == 0 }}"
-
-    - name: Need to become to run Docker
-      ansible.builtin.set_fact:
-        docker_need_to_become: "{{ docker_ps_result.rc != 0 }}"
-
-    - name: Get system timezone
-      ansible.builtin.command:
-        cmd: timedatectl show --property=Timezone --value
-      register: system_timezone_result
-      changed_when: false
-      failed_when: false
+    - name: Detect Docker access requirements
+      ansible.builtin.include_tasks: docker-access.yml
 
     - name: Set system timezone fact
-      ansible.builtin.set_fact:
-        system_timezone: "{{ system_timezone_result.stdout | default('Etc/UTC') | trim }}"
+      ansible.builtin.include_tasks: set-system-timezone-fact.yml
 
-    - name: List Docker Compose stacks
-      become: "{{ docker_need_to_become }}"
-      ansible.builtin.command:
-        cmd: docker compose ls -a --format json
-      register: docker_compose_stacks
-      changed_when: false
-      failed_when: false
-
-    - name: Parse Docker Compose stacks
-      ansible.builtin.set_fact:
-        docker_compose_stack_list: >-
-          {{
-            (docker_compose_stacks.stdout | from_json)
-            if docker_compose_stacks.rc == 0
-              and docker_compose_stacks.stdout | trim | length > 0
-              and (docker_compose_stacks.stdout | trim).startswith('[')
-            else []
-          }}
-
-    - name: Initialize cloudflared Compose stack
-      ansible.builtin.set_fact:
-        cloudflared_compose_stack: null
-
-    - name: Find cloudflared Compose stack
-      ansible.builtin.set_fact:
-        cloudflared_compose_stack: "{{ item }}"
-      loop: "{{ docker_compose_stack_list }}"
-      when: item.Name | default('') == stack_name
-
-    - name: Display debug information
-      ansible.builtin.debug:
-        msg:
-          cloudflared_compose_stack: "{{ cloudflared_compose_stack }}"
-      when: debug_display_on
-
-    - name: Check whether cloudflared Compose stack exists
-      ansible.builtin.set_fact:
-        cloudflared_compose_exists: "{{ cloudflared_compose_stack is not none }}"
-
-    - name: Drop existing stack
-      when: cloudflared_compose_exists
-      become: "{{ docker_need_to_become }}"
-      ansible.builtin.command:
-        cmd: docker compose -f "{{ cloudflared_compose_stack.ConfigFiles }}" down
-      register: drop_stack_result
-      changed_when: drop_stack_result.rc == 0
-      failed_when: drop_stack_result.rc != 0
+    - name: Drop existing Compose stack if present
+      ansible.builtin.include_tasks: drop-existing-compose-stack.yml
+      vars:
+        stack_name: "{{ stack_name }}"
 
     - name: Create cloudflared docker 
       block:
@@ -173,7 +87,7 @@
               cloudflared:
                 container_name: {{ stack_name }}
                 image: cloudflare/cloudflared
-                #user: "{{ the_puid }}:{{ the_pgid }}"
+                #user: "{{ user_uid }}:{{ user_gid }}"
                 restart: unless-stopped
                 network_mode: host
                 env_file: "./{{ compose_env_filename }}"
@@ -186,8 +100,8 @@
           content: |
             TZ="{{ system_timezone }}"
             TUNNEL_TOKEN="{{ the_tunnel_token }}"
-            PUID="{{ the_puid }}"
-            PGID="{{ the_pgid }}"
+            PUID="{{ user_uid }}"
+            PGID="{{ user_gid }}"
 
       - name: Start cloudflared Compose stack
         become: "{{ docker_need_to_become }}"

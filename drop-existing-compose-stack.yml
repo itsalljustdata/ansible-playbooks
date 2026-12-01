@@ -1,0 +1,54 @@
+---
+- name: Require stack_name parameter
+  ansible.builtin.assert:
+    that:
+      - stack_name is defined
+      - stack_name | trim | length > 0
+    fail_msg: "stack_name must be supplied and cannot be empty."
+
+- name: Detect Docker access requirements if necessary
+  when: docker_need_to_become is not defined
+  ansible.builtin.set_fact:
+    docker_need_to_become: "{{ docker_need_to_become | default(false) }}"
+
+- name: List Docker Compose stacks
+  become: "{{ docker_need_to_become }}"
+  ansible.builtin.command:
+    cmd: docker compose ls -a --format json
+  register: docker_compose_stacks
+  changed_when: false
+  failed_when: false
+
+- name: Parse Docker Compose stacks
+  ansible.builtin.set_fact:
+    docker_compose_stack_list: >-
+      {{
+        (docker_compose_stacks.stdout | from_json)
+        if docker_compose_stacks.rc == 0
+          and docker_compose_stacks.stdout | trim | length > 0
+          and (docker_compose_stacks.stdout | trim).startswith('[')
+        else []
+      }}
+
+- name: Initialize cloudflared Compose stack
+  ansible.builtin.set_fact:
+    desired_compose_stack: null
+
+- name: Find Compose stack
+  ansible.builtin.set_fact:
+    desired_compose_stack: "{{ item }}"
+  loop: "{{ docker_compose_stack_list }}"
+  when: item.Name | default('') == stack_name
+
+- name: Check whether Compose stack exists
+  ansible.builtin.set_fact:
+    desired_compose_exists: "{{ desired_compose_stack is not none }}"
+
+- name: Drop existing stack
+  when: desired_compose_exists
+  become: "{{ docker_need_to_become }}"
+  ansible.builtin.command:
+    cmd: docker compose -f "{{ desired_compose_stack.ConfigFiles }}" down
+  register: drop_stack_result
+  changed_when: drop_stack_result.rc == 0
+  failed_when: drop_stack_result.rc != 0

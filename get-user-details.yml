@@ -1,0 +1,32 @@
+---
+- name: Require target VM user parameter
+  ansible.builtin.assert:
+    that:
+      - param_vm_user is defined
+      - param_vm_user | trim | length > 0
+    fail_msg: "param_vm_user must be supplied and cannot be empty."
+
+- name: Set target user name
+  ansible.builtin.set_fact:
+    target_vm_user: "{{ param_vm_user }}"
+
+- name: Get target user account details
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ target_vm_user }}"
+
+- name: Verify target VM user exists
+  ansible.builtin.assert:
+    that:
+      - target_vm_user in ansible_facts.getent_passwd
+    fail_msg: "User '{{ target_vm_user }}' was not found in /etc/passwd."
+
+- name: Set all target user passwd attributes
+  ansible.builtin.set_fact:
+    user_passwd_entry: "{{ ansible_facts.getent_passwd[target_vm_user] }}"
+    user_password_field: "{{ ansible_facts.getent_passwd[target_vm_user][0] }}"
+    user_uid: "{{ ansible_facts.getent_passwd[target_vm_user][1] }}"
+    user_gid: "{{ ansible_facts.getent_passwd[target_vm_user][2] }}"
+    user_gecos: "{{ ansible_facts.getent_passwd[target_vm_user][3] }}"
+    user_home: "{{ ansible_facts.getent_passwd[target_vm_user][4] }}"
+    user_shell: "{{ ansible_facts.getent_passwd[target_vm_user][5] }}"

@@ -1,0 +1,35 @@
+---
+- name: Check whether Docker executable exists
+  ansible.builtin.command:
+    cmd: which docker
+  register: docker_which
+  changed_when: false
+  failed_when: false
+
+- name: Check whether Docker is installed
+  ansible.builtin.set_fact:
+    docker_is_installed: "{{ docker_which.rc == 0 }}"
+  
+- name: Require Docker
+  ansible.builtin.assert:
+    that:
+      - docker_is_installed
+    fail_msg: "Docker is required, but 'docker' was not found on PATH."
+
+- name: Check whether Docker commands can run
+  ansible.builtin.command:
+    cmd: docker ps -a
+  register: docker_ps_result
+  changed_when: false
+  failed_when: false
+
+- name: Set Docker become requirement
+  ansible.builtin.set_fact:
+    docker_need_to_become: "{{ docker_ps_result.rc != 0 }}"
+
+- name: Display Docker access status
+  ansible.builtin.debug:
+    msg:
+      docker_command_rc: "{{ docker_ps_result.rc }}"
+      docker_need_to_become: "{{ docker_need_to_become }}"
+  when: debug_display_on | default(false)

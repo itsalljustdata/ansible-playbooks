@@ -1,0 +1,19 @@
+---
+- name: Set target user name
+  ansible.builtin.set_fact:
+    target_vm_user: "{{ param_vm_user | default(this_user | default(ansible_facts['env']['USER'])) }}"
+
+- name: Get target user account details
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ target_vm_user }}"
+
+- name: Set all target user passwd attributes
+  ansible.builtin.set_fact:
+    user_passwd_entry: "{{ ansible_facts.getent_passwd[target_vm_user] }}"
+    user_password_field: "{{ ansible_facts.getent_passwd[target_vm_user][0] }}"
+    user_uid: "{{ ansible_facts.getent_passwd[target_vm_user][1] }}"
+    user_gid: "{{ ansible_facts.getent_passwd[target_vm_user][2] }}"
+    user_gecos: "{{ ansible_facts.getent_passwd[target_vm_user][3] }}"
+    user_home: "{{ ansible_facts.getent_passwd[target_vm_user][4] }}"
+    user_shell: "{{ ansible_facts.getent_passwd[target_vm_user][5] }}"
