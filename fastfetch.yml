@@ -2,6 +2,7 @@
 - name: Install fastfetch
   hosts: 127.0.0.1
   connection: local
+  become: true
   vars:
     debug_display_on: "{{ debug_display | default(false) }}"
 
@@ -25,5 +26,29 @@
       register: fastfetch_version
       changed_when: false
       failed_when: fastfetch_version.rc != 0
+
+    - name: Create Fastfetch system configuration directory
+      ansible.builtin.file:
+        path: /etc/fastfetch/scripts
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install Fastfetch system configuration
+      ansible.builtin.copy:
+        src: fastfetch/config.jsonc
+        dest: /etc/fastfetch/config.jsonc
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install all Fastfetch helper scripts
+      ansible.builtin.copy:
+        src: fastfetch/scripts/
+        dest: /etc/fastfetch/scripts/
+        owner: root
+        group: root
+        mode: "0755"
 
 
