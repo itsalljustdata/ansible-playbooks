@@ -51,7 +51,7 @@
         dest: /etc/ssh/sshd_config.d/98-ssh-auth.conf
         owner: root
         group: root
-        mode: "0600"
+        mode: "0644"
         content: |
           # Created by Ansible.
           PasswordAuthentication yes
