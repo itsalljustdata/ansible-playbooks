@@ -1,0 +1,45 @@
+---
+- name: Configure system locale
+  hosts: 127.0.0.1
+  connection: local
+  become: true
+
+  vars:
+    param_system_locale: "{{ system_locale | default('en_AU.UTF-8') }}"
+
+  pre_tasks:
+    - name: Validate locale name
+      ansible.builtin.assert:
+        that:
+          - param_system_locale is match('^[A-Za-z0-9_-]+\.UTF-8$')
+        fail_msg: "system_locale must be a UTF-8 locale name, for example en_AU.UTF-8"
+
+  tasks:
+    - name: Ensure locales package is installed
+      ansible.builtin.package:
+        name: locales
+        state: present
+
+    - name: Ensure locale is listed in locale.gen
+      ansible.builtin.lineinfile:
+        path: /etc/locale.gen
+        regexp: '^\s*#?\s*{{ param_system_locale | regex_escape }}\s+UTF-8\s*$'
+        line: "{{ param_system_locale }} UTF-8"
+        state: present
+
+    - name: Generate configured locale
+      ansible.builtin.command:
+        cmd: "locale-gen {{ param_system_locale }}"
+      register: locale_gen_result
+      changed_when: "'done' in locale_gen_result.stdout or 'Generating' in locale_gen_result.stdout"
+
+    - name: Configure default system locale
+      ansible.builtin.copy:
+        dest: /etc/default/locale
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          LANG={{ param_system_locale }}
+          LANGUAGE={{ param_system_locale | regex_replace('\.UTF-8$', '') }}:{{ param_system_locale | regex_replace('_.*\.UTF-8$', '') }}
+          LC_ALL={{ param_system_locale }}

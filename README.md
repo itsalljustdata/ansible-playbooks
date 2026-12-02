@@ -24,6 +24,7 @@ ansible-playbook -i localhost, -c local <playbook>.yml
 ## Playbooks
 
 - `cloudflared.yml` — installs Cloudflared and optionally installs the systemd tunnel service
+- `configure-locale.yml` — generates and sets a parameter-based UTF-8 system locale
 - `docker.yml` — installs Docker and adds a user to the Docker group
 - `docker-locations.yml` - updates Docker folders to mounted block volume location
 - `mount-block-volumes.yml` — starts block-volume automount units and waits for mount paths
