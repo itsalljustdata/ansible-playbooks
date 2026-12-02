@@ -100,3 +100,28 @@
         key: "{{ item }}"
       loop: "{{ ssh_authorized_keys }}"
       when: ssh_authorized_keys | length > 0
+
+    - name: Configure reverse-path filtering for public SSH ingress
+      ansible.builtin.sysctl:
+        name: "{{ item.name }}"
+        value: "0"
+        state: present
+        sysctl_set: true
+        reload: true
+      loop:
+        - name: net.ipv4.conf.all.rp_filter
+        - name: net.ipv4.conf.enp0s6.rp_filter
+
+    - name: Allow SSH port in iptables
+      ansible.builtin.iptables:
+        chain: INPUT
+        protocol: tcp
+        destination_port: "{{ item }}"
+        ctstate:
+          - NEW
+        jump: ACCEPT
+        action: insert
+        rule_num: 1
+      loop:
+        - "{{ ssh_port }}"
+        - 22
