@@ -1,0 +1,29 @@
+---
+- name: Install fastfetch
+  hosts: 127.0.0.1
+  connection: local
+  vars:
+    debug_display_on: "{{ debug_display | default(false) }}"
+
+    this_user: "{{ ansible_facts['env']['USER'] }}"
+
+  tasks:
+    
+    - name: Gather package facts
+      ansible.builtin.package_facts:
+        manager: auto
+
+    - name: Install fastfetch when missing
+      ansible.builtin.package:
+        name: fastfetch
+        state: present
+      when: "'fastfetch' not in ansible_facts.packages"
+
+    - name: Verify fastfetch installation
+      ansible.builtin.command:
+        cmd: fastfetch --version
+      register: fastfetch_version
+      changed_when: false
+      failed_when: fastfetch_version.rc != 0
+
+

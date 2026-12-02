@@ -59,11 +59,17 @@
           UsePAM yes
           PrintMotd yes
 
-    - name: Configure PAM MOTD for SSH
+    - name: Remove existing PAM MOTD entries
       ansible.builtin.lineinfile:
         path: /etc/pam.d/sshd
         regexp: '^\s*session\s+optional\s+pam_motd\.so\b.*$'
-        line: 'session optional pam_motd.so motd=/run/motd.dynamic noupdate'
+        state: absent
+
+    - name: Configure PAM MOTD for SSH
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/sshd
+        line: 'session optional pam_motd.so motd=/run/motd.dynamic'
+        insertafter: '^@include common-session'
         state: present
 
     - name: Check whether ssh.socket exists
