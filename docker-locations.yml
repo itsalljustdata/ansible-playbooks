@@ -119,8 +119,8 @@
 
               if [ -d "$source_dir" ] && [ ! -L "$source_dir" ]; then
                 cp -a -- "$source_dir"/. "$destination_dir"/
-                find "$source_dir" -mindepth 1 -delete
-                rmdir "$source_dir"
+                backup_dir="${source_dir}.old"
+                mv "$source_dir" "$backup_dir"
               fi
           loop: "{{ docker_location_migrations }}"
           loop_control:
