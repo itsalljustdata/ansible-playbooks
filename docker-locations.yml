@@ -68,6 +68,9 @@
             group: docker
             mode: "0775"
           loop: "{{ docker_location_migrations | map(attribute='destination') | list }}"
+          loop_control:
+            extended: true
+            label: "Ensuring {{ item }} exists"
 
         - name: Ensure the standard config/data directories exist
           ansible.builtin.file:
