@@ -118,15 +118,8 @@
               mkdir -p "$destination_dir"
 
               if [ -d "$source_dir" ] && [ ! -L "$source_dir" ]; then
-                shopt -s dotglob nullglob
-                source_entries=$(find "$source_dir" -mindepth 1 -maxdepth 1)
-                echo "Source entries to move: $source_entries"
-                for entry in $source_entries; do
-                  mv -f -- "$entry" "$destination_dir"/
-                done
-                shopt -u dotglob nullglob
-                echo "Contents of $source_dir after moving entries:"
-                ls -al "$source_dir"
+                cp -a -- "$source_dir"/. "$destination_dir"/
+                find "$source_dir" -mindepth 1 -delete
                 rmdir "$source_dir"
               fi
           loop: "{{ docker_location_migrations }}"
