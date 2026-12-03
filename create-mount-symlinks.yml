@@ -49,7 +49,7 @@
             user_symlinks_detail:
               - source: "{{ item }}"
                 destination: "{{ user_home }}/{{ item | basename }}"
-          loop: {{ user_symlinks }}
+          loop: "{{ user_symlinks }}"
 
         - name: Create symlinks for user directories
           become: false
