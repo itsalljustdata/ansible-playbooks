@@ -6,16 +6,14 @@
   become: true
 
   vars:
-    debug_display_on: "{{ debug_display | default(false) }}"
+    # debug_display_on: "{{ debug_display | default(false) }}"
     theMP: "{{ mount_point | default('/mnt/data') }}"
-    vm_user: "{{ vm_username | default('root') }}"
 
   pre_tasks:
     - name: Validate variables
       ansible.builtin.assert:
         that:
           - theMP | trim | length > 0
-          - vm_user | trim | length > 0
 
   tasks:
     - name: Check whether the data mount is mounted
@@ -29,21 +27,37 @@
       ansible.builtin.set_fact:
         docker_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/docker"
         containerd_data_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/containerd"
-        compose_dir: "{{ theMP }}/compose"
-        git_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/git"
-        containerd_config: /etc/containerd/config.toml
-        docker_daemon_config: /etc/docker/daemon.json
+        docker_config_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/etc/docker"
+        containerd_config_dir: "{{ theMP }}/{{ ansible_facts['hostname'] }}/etc/containerd"
+        docker_runtime_dir: /var/lib/docker
+        containerd_runtime_dir: /var/lib/containerd
+        docker_etc_dir: /etc/docker
+        containerd_etc_dir: /etc/containerd
+        docker_location_services:
+          - docker
+          - containerd
+
+    - name: Set Docker and containerd migration facts
+      ansible.builtin.set_fact:
+        docker_location_migrations:
+          - source: "{{ docker_runtime_dir }}"
+            destination: "{{ docker_data_dir }}"
+          - source: "{{ containerd_runtime_dir }}"
+            destination: "{{ containerd_data_dir }}"
+          - source: "{{ docker_etc_dir }}"
+            destination: "{{ docker_config_dir }}"
+          - source: "{{ containerd_etc_dir }}"
+            destination: "{{ containerd_config_dir }}"
+        user_symlinks:
+          - "{{ git_dir }}"
+          - "{{ compose_dir }}"
 
     - name: Report Docker location update
       ansible.builtin.debug:
         msg:
           data_mount_status: "{{ data_mount.stdout }}"
-          containerd_config: "{{ containerd_config }}"
-          docker_daemon_config: "{{ docker_daemon_config }}"
           docker_data_dir: "{{ docker_data_dir }}"
           containerd_data_dir: "{{ containerd_data_dir }}"
-          compose_dir: "{{ compose_dir }}"
-          git_dir: "{{ git_dir }}"
 
     - name: Configure Docker locations when the mount is active
       when: data_mount.rc == 0
@@ -56,100 +70,64 @@
             owner: root
             group: docker
             mode: "0775"
-          loop:
-            - "{{ docker_data_dir }}"
-            - "{{ containerd_data_dir }}"
+          loop: "{{ docker_location_migrations | map(attribute='destination') | list }}"
 
-        - name: Ensure Docker config directory exists
+        - name: Ensure the standard config/data directories exist
           ansible.builtin.file:
-            path: "{{ docker_daemon_config | dirname }}"
+            path: "{{ item }}"
             state: directory
             owner: root
             group: root
             mode: "0755"
+          loop: "{{ docker_location_migrations | map(attribute='source') | list }}"
 
-        - name: Read Docker daemon JSON when present
-          ansible.builtin.slurp:
-            src: "{{ docker_daemon_config }}"
-          register: docker_daemon_json
-          failed_when: false
-
-        - name: Parse Docker daemon JSON
-          ansible.builtin.set_fact:
-            docker_daemon_config_data: >-
-              {{
-                (docker_daemon_json.content | b64decode | from_json)
-                if docker_daemon_json is not failed and docker_daemon_json.content is defined
-                else {}
-              }}
-
-        - name: Configure Docker data-root
-          ansible.builtin.copy:
-            dest: "{{ docker_daemon_config }}"
-            owner: root
-            group: root
-            mode: "0644"
-            content: "{{ docker_daemon_config_data | combine({'data-root': docker_data_dir}) | to_nice_json }}"
-
-        - name: Ensure containerd configuration directory exists
-          ansible.builtin.file:
-            path: "{{ containerd_config | dirname }}"
-            state: directory
-            owner: root
-            group: root
-            mode: "0755"
-
-        - name: Ensure containerd configuration exists
-          ansible.builtin.shell:
-            cmd: containerd config default > "{{ containerd_config }}"
-            creates: "{{ containerd_config }}"
-
-        - name: Set containerd root directory
-          ansible.builtin.lineinfile:
-            path: "{{ containerd_config }}"
-            regexp: '^\s*root\s*=.*$'
-            line: 'root = "{{ containerd_data_dir }}"'
-            state: present
-
-        - name: Restart containerd and Docker
+        - name: Stop services before moving its configuration directory
           ansible.builtin.systemd:
             name: "{{ item }}"
-            state: restarted
-            enabled: true
-          loop:
-            - containerd
-            - docker
+            state: stopped
+          loop: "{{ docker_location_services }}"
 
-        - name: Check mount-based compose directory
-          ansible.builtin.stat:
-            path: "{{ compose_dir }}"
-          register: compose_source
+        - name: Stop services before moving directories
+          ansible.builtin.systemd:
+            name: "{{ item }}"
+            state: stopped
+          loop: "{{ docker_location_services }}"
 
-        - name: Check mount-based git directory
-          ansible.builtin.stat:
-            path: "{{ git_dir }}"
-          register: git_source
+        - name: Move mapped directories to the data volume
+          vars:
+            source_dir: "{{ item.source }}"
+            destination_dir: "{{ item.destination }}"
+          ansible.builtin.shell:
+            executable: /bin/bash
+            cmd: |
+              set -euo pipefail
 
-        - name: Get target user home directory
-          ansible.builtin.getent:
-            database: passwd
-            key: "{{ vm_user }}"
+              source_dir={{ source_dir | quote }}
+              destination_dir={{ destination_dir | quote }}
 
-        - name: Create symlinks for user directories
-          become: false
-          block:
-          - name: Create user compose symlink
-            ansible.builtin.file:
-              src: "{{ compose_dir }}"
-              dest: "{{ ansible_facts.getent_passwd[vm_user][4] }}/compose"
-              state: link
-              force: true
-            when: compose_source.stat.isdir | default(false)
+              mkdir -p "$destination_dir"
 
-          - name: Create user git symlink
-            ansible.builtin.file:
-              src: "{{ git_dir }}"
-              dest: "{{ ansible_facts.getent_passwd[vm_user][4] }}/git"
-              state: link
-              force: true
-            when: git_source.stat.isdir | default(false)
+              if [ -d "$source_dir" ] && [ ! -L "$source_dir" ]; then
+                shopt -s dotglob nullglob
+                for entry in "$source_dir"/*; do
+                  mv -f -- "$entry" "$destination_dir"/
+                done
+                shopt -u dotglob nullglob
+                rmdir "$source_dir"
+              fi
+          loop: "{{ docker_location_migrations }}"
+          loop_control:
+            label: "{{ item.source }} -> {{ item.destination }}"
+          changed_when: true
+
+        - name: Replace mapped directories with symlinks
+          ansible.builtin.file:
+            src: "{{ item.destination }}"
+            dest: "{{ item.source }}"
+            state: link
+            force: true
+            owner: root
+            group: root
+          loop: "{{ docker_location_migrations }}"
+          loop_control:
+            label: "{{ item.source }} -> {{ item.destination }}"
