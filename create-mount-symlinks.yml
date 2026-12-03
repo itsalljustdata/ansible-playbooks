@@ -45,11 +45,13 @@
           vars:
             param_vm_user: "{{ vm_user }}"
 
+        - name: Initialize home symlinks facts
+          ansible.builtin.set_fact:
+            user_symlinks_detail: []
+
         - name: Create more facts for home symlinks
           ansible.builtin.set_fact:
-            user_symlinks_detail:
-              - source: "{{ item }}"
-                destination: "{{ user_home }}/{{ item | basename }}"
+            user_symlinks_detail: "{{ user_symlinks_detail + [{'source': item, 'destination': user_home + '/' + (item | basename)}] }}"
           loop: "{{ user_symlinks }}"
           loop_control:
             extended: true
