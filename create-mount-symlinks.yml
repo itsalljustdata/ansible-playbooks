@@ -55,6 +55,16 @@
             extended: true
             label: "Processing {{ item }}"
 
+        - name: Inspect user symlink sources
+          ansible.builtin.stat:
+            path: "{{ item.source }}"
+            follow: false
+          loop: "{{ user_symlinks_detail }}"
+          loop_control:
+            label: "{{ item.source }}"
+            extended: true
+          register: user_symlink_source_stats
+
         - name: Create symlinks for user directories
           become: false
           block:
@@ -67,4 +77,7 @@
             loop: "{{ user_symlinks_detail }}"
             loop_control:
               label: "{{ item.source }} -> {{ item.destination }}"
-            when: item.source is defined and (item.source | dirname | stat).isdir | default(false)
+              extended: true
+            when:
+              - user_symlink_source_stats.results[ansible_loop.index0].stat.isdir | default(false)
+              - not (user_symlink_source_stats.results[ansible_loop.index0].stat.islnk | default(false))
