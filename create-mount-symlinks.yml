@@ -35,6 +35,7 @@
         user_symlinks:
           - "{{ git_dir }}"
           - "{{ compose_dir }}"
+
     - name: Create symlinks when the mount is active
       when: data_mount.rc == 0
       block:
@@ -50,6 +51,9 @@
               - source: "{{ item }}"
                 destination: "{{ user_home }}/{{ item | basename }}"
           loop: "{{ user_symlinks }}"
+          loop_control:
+            extended: true
+            label: "Processing {{ item }}"
 
         - name: Create symlinks for user directories
           become: false
