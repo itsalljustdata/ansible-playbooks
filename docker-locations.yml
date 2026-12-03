@@ -77,18 +77,28 @@
             group: root
             mode: "0755"
           loop: "{{ docker_location_migrations | map(attribute='source') | list }}"
-
-        - name: Stop services before moving its configuration directory
-          ansible.builtin.systemd:
-            name: "{{ item }}"
-            state: stopped
-          loop: "{{ docker_location_services }}"
+          loop_control:
+            extended: true
+            label: "Ensuring {{ item }} exists"
 
         - name: Stop services before moving directories
           ansible.builtin.systemd:
             name: "{{ item }}"
             state: stopped
           loop: "{{ docker_location_services }}"
+          loop_control:
+            extended: true
+            label: "Stopping {{ item }}"
+
+        - name: Inspect mapped source directories
+          ansible.builtin.stat:
+            path: "{{ item.source }}"
+            follow: false
+          loop: "{{ docker_location_migrations }}"
+          loop_control:
+            label: "{{ item.source }}"
+            extended: true
+          register: docker_location_source_stats
 
         - name: Move mapped directories to the data volume
           vars:
@@ -106,15 +116,23 @@
 
               if [ -d "$source_dir" ] && [ ! -L "$source_dir" ]; then
                 shopt -s dotglob nullglob
-                for entry in "$source_dir"/*; do
+                source_entries=$(find "$source_dir" -mindepth 1 -maxdepth 1)
+                echo "Source entries to move: $source_entries"
+                for entry in $source_entries; do
                   mv -f -- "$entry" "$destination_dir"/
                 done
                 shopt -u dotglob nullglob
+                echo "Contents of $source_dir after moving entries:"
+                ls -al "$source_dir"
                 rmdir "$source_dir"
               fi
           loop: "{{ docker_location_migrations }}"
           loop_control:
-            label: "{{ item.source }} -> {{ item.destination }}"
+            label: "Moving contents {{ item.source }} -> {{ item.destination }}"
+            extended: true
+          # when:
+          #   - docker_location_source_stats.results[ansible_loop.index0].stat.isdir | default(false)
+          #   - not (docker_location_source_stats.results[ansible_loop.index0].stat.islnk | default(false))
           changed_when: true
 
         - name: Replace mapped directories with symlinks
@@ -127,4 +145,17 @@
             group: root
           loop: "{{ docker_location_migrations }}"
           loop_control:
-            label: "{{ item.source }} -> {{ item.destination }}"
+            label: "Linking {{ item.destination }} -> {{ item.source}}"
+            extended: true
+          when:
+            - docker_location_source_stats.results[ansible_loop.index0].stat.isdir | default(false)
+            - not (docker_location_source_stats.results[ansible_loop.index0].stat.islnk | default(false))
+
+        - name: Restart services
+          ansible.builtin.systemd:
+            name: "{{ item }}"
+            state: started
+          loop: "{{ docker_location_services }}"
+          loop_control:
+            extended: true
+            label: "{{ item }}"
