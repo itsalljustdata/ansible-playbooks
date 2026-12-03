@@ -1,5 +1,5 @@
 ---
-- name: Configure Docker and containerd data locations
+- name: Create symlinks in user home directories
   hosts: 127.0.0.1
   connection: local
   gather_facts: true
@@ -43,7 +43,7 @@
         - name: get user details
           ansible.builtin.include_tasks: get-user-details.yml
           vars:
-            vm_user: "{{ vm_user }}"
+            param_vm_user: "{{ vm_user }}"
 
         - name: Create more facts for home symlinks
           ansible.builtin.set_fact:
