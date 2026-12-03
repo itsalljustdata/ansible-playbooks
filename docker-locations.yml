@@ -48,9 +48,6 @@
             destination: "{{ docker_config_dir }}"
           - source: "{{ containerd_etc_dir }}"
             destination: "{{ containerd_config_dir }}"
-        user_symlinks:
-          - "{{ git_dir }}"
-          - "{{ compose_dir }}"
 
     - name: Report Docker location update
       ansible.builtin.debug:
