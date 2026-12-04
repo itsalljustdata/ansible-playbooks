@@ -60,6 +60,7 @@
     drop_cmd: "docker compose -f \"{{ desired_compose_stack.ConfigFiles }}\" down --volumes"
 
 - name: display drop command
+  when: drop_cmd is defined
   ansible.builtin.debug:
     msg: "{{ drop_cmd }}"
 
