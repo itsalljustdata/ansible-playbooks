@@ -146,7 +146,7 @@
       ansible.builtin.systemd:
         name: "{{ item }}"
         state: started
-      loop: "reverse({{ docker_location_services }})"
+      loop: "{{ docker_location_services | reverse | list }}"
       loop_control:
         extended: true
         label: "Starting {{ item }}"
