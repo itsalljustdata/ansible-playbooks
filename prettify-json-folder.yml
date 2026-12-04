@@ -31,7 +31,7 @@
       ansible.builtin.meta: end_play
       when: not (param_json_folder_status.stat.isdir | default(false))
 
-    - name: Find JSON files recursively
+    - name: Find JSON files
       ansible.builtin.find:
         paths: "{{ param_json_folder }}"
         patterns:
