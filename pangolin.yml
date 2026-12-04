@@ -98,205 +98,213 @@
         - "{{ pangolin_install_dir }}/config/letsencrypt"
         - "{{ pangolin_install_dir }}/config/gerbil"
 
-    - name: Render Pangolin configuration
-      ansible.builtin.copy:
-        dest: "{{ pangolin_install_dir }}/config/pangolin/config.yml"
-        owner: "{{ pangolin_deploy_user }}"
-        group: "{{ pangolin_deploy_user }}"
-        mode: "0600"
-        content: |
-          app:
-            dashboard_url: "{{ pangolin_dashboard_url }}"
-            log_level: "{{ pangolin_log_level }}"
+    - name: Check for existing Pangolin Compose file
+      ansible.builtin.stat:
+        path: "{{ pangolin_install_dir }}/compose.yaml"
+      register: pangolin_compose_file
 
-          domains:
-            domain1:
-              base_domain: "{{ pangolin_base_domain }}"
-              cert_resolver: "{{ pangolin_cert_resolver }}"
+    - name: Create Pangolin config
+      when: not pangolin_compose_file.stat.exists
+      block:
+      - name: Render Pangolin configuration
+        ansible.builtin.copy:
+          dest: "{{ pangolin_install_dir }}/config/pangolin/config.yml"
+          owner: "{{ pangolin_deploy_user }}"
+          group: "{{ pangolin_deploy_user }}"
+          mode: "0600"
+          content: |
+            app:
+              dashboard_url: "{{ pangolin_dashboard_url }}"
+              log_level: "{{ pangolin_log_level }}"
 
-          server:
-            secret: "{{ pangolin_site_secret }}"
-            cors:
-              origins:
-                - "{{ pangolin_cors_origin }}"
-              methods:
-                - GET
-                - POST
-                - PUT
-                - DELETE
-                - PATCH
-              allowed_headers:
-                - X-CSRF-Token
-                - Content-Type
-              credentials: {{ pangolin_cors_credentials | bool | lower }}
+            domains:
+              domain1:
+                base_domain: "{{ pangolin_base_domain }}"
+                cert_resolver: "{{ pangolin_cert_resolver }}"
 
-          gerbil:
-            start_port: {{ pangolin_gerbil_start_port | int }}
-            base_endpoint: "{{ pangolin_dashboard_url | regex_replace('^https://', '') }}"
-
-    - name: Render Traefik configuration
-      ansible.builtin.copy:
-        dest: "{{ pangolin_install_dir }}/config/traefik/traefik_config.yml"
-        owner: "{{ pangolin_deploy_user }}"
-        group: "{{ pangolin_deploy_user }}"
-        mode: "0644"
-        content: |
-          api:
-            dashboard: true
-
-          providers:
-            http:
-              endpoint: "http://pangolin:3001/api/v1/traefik-config"
-              pollInterval: "5s"
-            file:
-              filename: "/etc/traefik/dynamic_config.yml"
-
-          certificatesResolvers:
-            letsencrypt:
-              acme:
-                httpChallenge:
-                  entryPoint: web
-                email: {{ pangolin_admin_email }}
-                storage: "/letsencrypt/acme.json"
-
-          entryPoints:
-            web:
-              address: ":80"
-            websecure:
-              address: ":443"
-
-          log:
-            level: "{{ pangolin_log_level }}"
-
-    - name: Render dynamic Traefik routes
-      ansible.builtin.copy:
-        dest: "{{ pangolin_install_dir }}/config/traefik/dynamic_config.yml"
-        owner: "{{ pangolin_deploy_user }}"
-        group: "{{ pangolin_deploy_user }}"
-        mode: "0644"
-        content: |
-          http:
-            routers:
-              redirect-router:
-                rule: "Host(`{{ pangolin_dashboard_url | regex_replace('^https://', '') }}`)"
-                entryPoints:
-                  - web
-                middlewares:
-                  - redirect-to-https
-
-              dashboard-router:
-                rule: "Host(`{{ pangolin_dashboard_url | regex_replace('^https://', '') }}`)"
-                entryPoints:
-                  - websecure
-                service: next-service
-                tls:
-                  certResolver: letsencrypt
-
-            middlewares:
-              redirect-to-https:
-                redirectScheme:
-                  scheme: https
-
-            services:
-              next-service:
-                loadBalancer:
-                  servers:
-                    - url: "http://pangolin:3002"
-
-    - name: Create .env file
-      ansible.builtin.copy:
-        dest: "{{ pangolin_install_dir }}/.env"
-        owner: "{{ pangolin_deploy_user }}"
-        group: "{{ pangolin_deploy_user }}"
-        mode: "0600"
-        content: |
-          TZ={{ system_timezone }}
-          PUID={{ user_uid }}
-          PGID={{ user_gid }}
-          CONTAINER_PANGOLIN=pangolin
-          CONTAINER_GERBIL=pangolin-gerbil
-          CONTAINER_TRAEFIK=pangolin-traefik
-          
-
-    - name: Render Docker Compose file
-      ansible.builtin.copy:
-        dest: "{{ pangolin_install_dir }}/compose.yaml"
-        owner: "{{ pangolin_deploy_user }}"
-        group: "{{ pangolin_deploy_user }}"
-        mode: "0644"
-        content: |
-          name: "{{ pangolin_stack_name }}"
-          services:
-            pangolin:
-              image: fosrl/pangolin:latest
-              container_name: "${CONTAINER_PANGOLIN}"
-              restart: unless-stopped
-              deploy:
-                resources:
-                  limits:
-                    memory: 1g
-                  reservations:
-                    memory: 256m
-              volumes:
-                - /etc/localtime:/etc/localtime:ro
-                - ./config/pangolin:/app/config
-              environment:
-                SITE_ID: "{{ pangolin_site_id }}"
-                SITE_SECRET: "{{ pangolin_site_secret }}"
-              env_file:
-                - "{{ pangolin_install_dir }}/.env"
-              healthcheck:
-                test: ["CMD", "curl", "-f", "http://localhost:3001/api/v1/"]
-                interval: "3s"
-                timeout: "3s"
-                retries: 15
-
+            server:
+              secret: "{{ pangolin_site_secret }}"
+              cors:
+                origins:
+                  - "{{ pangolin_cors_origin }}"
+                methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - DELETE
+                  - PATCH
+                allowed_headers:
+                  - X-CSRF-Token
+                  - Content-Type
+                credentials: {{ pangolin_cors_credentials | bool | lower }}
 
             gerbil:
-              image: fosrl/gerbil:1.0.0
-              container_name: "${CONTAINER_GERBIL}"
-              restart: unless-stopped
-              depends_on:
-                pangolin:
-                  condition: service_healthy
-              command:
-                - --reachableAt=http://gerbil:3003
-                - --generateAndSaveKeyTo=/var/config/key
-                - --remoteConfig=http://pangolin:3001/api/v1/gerbil/get-config
-                - --reportBandwidthTo=http://pangolin:3001/api/v1/gerbil/receive-bandwidth
-              volumes:
-                - /etc/localtime:/etc/localtime:ro
-                - ./config/gerbil:/var/config
-              cap_add:
-                - NET_ADMIN
-                - SYS_MODULE
-              ports:
-                - "80:80"
-                - "443:443"
-                - "{{ pangolin_gerbil_start_port }}:{{ pangolin_gerbil_start_port }}/udp"
-              env_file:
-                - "{{ pangolin_install_dir }}/.env"
+              start_port: {{ pangolin_gerbil_start_port | int }}
+              base_endpoint: "{{ pangolin_dashboard_url | regex_replace('^https://', '') }}"
 
-            traefik:
-              image: traefik:v3.4.1
-              container_name: "${CONTAINER_TRAEFIK}"
-              restart: unless-stopped
-              network_mode: service:gerbil
-              depends_on:
-                pangolin:
-                  condition: service_healthy
-              command:
-                - --configFile=/etc/traefik/traefik_config.yml
-              volumes:
-                - /etc/localtime:/etc/localtime:ro
-                - ./config/traefik:/etc/traefik:ro
-                - ./config/letsencrypt:/letsencrypt
-              env_file:
-                - "{{ pangolin_install_dir }}/.env"
+      - name: Render Traefik configuration
+        ansible.builtin.copy:
+          dest: "{{ pangolin_install_dir }}/config/traefik/traefik_config.yml"
+          owner: "{{ pangolin_deploy_user }}"
+          group: "{{ pangolin_deploy_user }}"
+          mode: "0644"
+          content: |
+            api:
+              dashboard: true
 
-          networks:
-            default:
-              name: pangolin
+            providers:
+              http:
+                endpoint: "http://pangolin:3001/api/v1/traefik-config"
+                pollInterval: "5s"
+              file:
+                filename: "/etc/traefik/dynamic_config.yml"
+
+            certificatesResolvers:
+              letsencrypt:
+                acme:
+                  httpChallenge:
+                    entryPoint: web
+                  email: {{ pangolin_admin_email }}
+                  storage: "/letsencrypt/acme.json"
+
+            entryPoints:
+              web:
+                address: ":80"
+              websecure:
+                address: ":443"
+
+            log:
+              level: "{{ pangolin_log_level }}"
+
+      - name: Render dynamic Traefik routes
+        ansible.builtin.copy:
+          dest: "{{ pangolin_install_dir }}/config/traefik/dynamic_config.yml"
+          owner: "{{ pangolin_deploy_user }}"
+          group: "{{ pangolin_deploy_user }}"
+          mode: "0644"
+          content: |
+            http:
+              routers:
+                redirect-router:
+                  rule: "Host(`{{ pangolin_dashboard_url | regex_replace('^https://', '') }}`)"
+                  entryPoints:
+                    - web
+                  middlewares:
+                    - redirect-to-https
+
+                dashboard-router:
+                  rule: "Host(`{{ pangolin_dashboard_url | regex_replace('^https://', '') }}`)"
+                  entryPoints:
+                    - websecure
+                  service: next-service
+                  tls:
+                    certResolver: letsencrypt
+
+              middlewares:
+                redirect-to-https:
+                  redirectScheme:
+                    scheme: https
+
+              services:
+                next-service:
+                  loadBalancer:
+                    servers:
+                      - url: "http://pangolin:3002"
+
+      - name: Create .env file
+        ansible.builtin.copy:
+          dest: "{{ pangolin_install_dir }}/.env"
+          owner: "{{ pangolin_deploy_user }}"
+          group: "{{ pangolin_deploy_user }}"
+          mode: "0600"
+          content: |
+            TZ={{ system_timezone }}
+            PUID={{ user_uid }}
+            PGID={{ user_gid }}
+            CONTAINER_PANGOLIN=pangolin
+            CONTAINER_GERBIL=pangolin-gerbil
+            CONTAINER_TRAEFIK=pangolin-traefik
+            
+
+      - name: Render Docker Compose file
+        ansible.builtin.copy:
+          dest: "{{ pangolin_install_dir }}/compose.yaml"
+          owner: "{{ pangolin_deploy_user }}"
+          group: "{{ pangolin_deploy_user }}"
+          mode: "0644"
+          content: |
+            name: "{{ pangolin_stack_name }}"
+            services:
+              pangolin:
+                image: fosrl/pangolin:latest
+                container_name: "${CONTAINER_PANGOLIN}"
+                restart: unless-stopped
+                deploy:
+                  resources:
+                    limits:
+                      memory: 1g
+                    reservations:
+                      memory: 256m
+                volumes:
+                  - /etc/localtime:/etc/localtime:ro
+                  - ./config/pangolin:/app/config
+                environment:
+                  SITE_ID: "{{ pangolin_site_id }}"
+                  SITE_SECRET: "{{ pangolin_site_secret }}"
+                env_file:
+                  - "{{ pangolin_install_dir }}/.env"
+                healthcheck:
+                  test: ["CMD", "curl", "-f", "http://localhost:3001/api/v1/"]
+                  interval: "3s"
+                  timeout: "3s"
+                  retries: 15
+
+
+              gerbil:
+                image: fosrl/gerbil:1.0.0
+                container_name: "${CONTAINER_GERBIL}"
+                restart: unless-stopped
+                depends_on:
+                  pangolin:
+                    condition: service_healthy
+                command:
+                  - --reachableAt=http://gerbil:3003
+                  - --generateAndSaveKeyTo=/var/config/key
+                  - --remoteConfig=http://pangolin:3001/api/v1/gerbil/get-config
+                  - --reportBandwidthTo=http://pangolin:3001/api/v1/gerbil/receive-bandwidth
+                volumes:
+                  - /etc/localtime:/etc/localtime:ro
+                  - ./config/gerbil:/var/config
+                cap_add:
+                  - NET_ADMIN
+                  - SYS_MODULE
+                ports:
+                  - "80:80"
+                  - "443:443"
+                  - "{{ pangolin_gerbil_start_port }}:{{ pangolin_gerbil_start_port }}/udp"
+                env_file:
+                  - "{{ pangolin_install_dir }}/.env"
+
+              traefik:
+                image: traefik:v3.4.1
+                container_name: "${CONTAINER_TRAEFIK}"
+                restart: unless-stopped
+                network_mode: service:gerbil
+                depends_on:
+                  pangolin:
+                    condition: service_healthy
+                command:
+                  - --configFile=/etc/traefik/traefik_config.yml
+                volumes:
+                  - /etc/localtime:/etc/localtime:ro
+                  - ./config/traefik:/etc/traefik:ro
+                  - ./config/letsencrypt:/letsencrypt
+                env_file:
+                  - "{{ pangolin_install_dir }}/.env"
+
+            networks:
+              default:
+                name: pangolin
 
     - name: Pull Pangolin stack
       become: "{{ docker_need_to_become }}"

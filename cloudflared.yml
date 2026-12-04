@@ -77,31 +77,39 @@
           group: "{{ this_user }}"
           recurse: true
 
-      - name: Create cloudflared Compose file
-        ansible.builtin.copy:
-          dest: "{{ compose_file }}"
-          mode: "0640"
-          content: |
-            name: {{ stack_name }}
-            services:
-              cloudflared:
-                container_name: {{ stack_name }}
-                image: cloudflare/cloudflared
-                #user: "{{ user_uid }}:{{ user_gid }}"
-                restart: unless-stopped
-                network_mode: host
-                env_file: "./{{ compose_env_filename }}"
-                command: "tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}"
+      - name: Check for existing cloudflared Compose file
+        ansible.builtin.stat:
+          path: "{{ compose_file }}"
+        register: cloudflared_compose_file
 
-      - name: Create cloudflared env file
-        ansible.builtin.copy:
-          dest: "{{ compose_env_file }}"
-          mode: "0600"
-          content: |
-            TZ="{{ system_timezone }}"
-            TUNNEL_TOKEN="{{ the_tunnel_token }}"
-            PUID="{{ user_uid }}"
-            PGID="{{ user_gid }}"
+      - name: Create cloudflared config
+        when: not cloudflared_compose_file.stat.exists
+        block:
+        - name: Create cloudflared Compose file
+          ansible.builtin.copy:
+            dest: "{{ compose_file }}"
+            mode: "0640"
+            content: |
+              name: {{ stack_name }}
+              services:
+                cloudflared:
+                  container_name: {{ stack_name }}
+                  image: cloudflare/cloudflared
+                  #user: "{{ user_uid }}:{{ user_gid }}"
+                  restart: unless-stopped
+                  network_mode: host
+                  env_file: "./{{ compose_env_filename }}"
+                  command: "tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}"
+
+        - name: Create cloudflared env file
+          ansible.builtin.copy:
+            dest: "{{ compose_env_file }}"
+            mode: "0600"
+            content: |
+              TZ="{{ system_timezone }}"
+              TUNNEL_TOKEN="{{ the_tunnel_token }}"
+              PUID="{{ user_uid }}"
+              PGID="{{ user_gid }}"
 
       - name: Start cloudflared Compose stack
         become: "{{ docker_need_to_become }}"
