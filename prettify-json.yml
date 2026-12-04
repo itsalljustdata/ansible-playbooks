@@ -1,0 +1,53 @@
+---
+- name: Pretty-print JSON files recursively
+  hosts: 127.0.0.1
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    json_folder: "{{ param_json_folder | default('') }}"
+
+  pre_tasks:
+    - name: Require JSON folder parameter
+      ansible.builtin.assert:
+        that:
+          - param_json_folder | trim | length > 0
+        fail_msg: "json_folder must be supplied and cannot be empty."
+
+  tasks:
+    - name: Inspect JSON folder
+      ansible.builtin.stat:
+        path: "{{ param_json_folder }}"
+      register: param_json_folder_status
+
+    - name: Require JSON folder to exist
+      ansible.builtin.assert:
+        that:
+          - param_json_folder_status.stat.isdir | default(false)
+        fail_msg: "{{ param_json_folder }} is not an existing directory."
+
+    - name: Find JSON files recursively
+      ansible.builtin.find:
+        paths: "{{ param_json_folder }}"
+        patterns:
+          - "*.json"
+        file_type: file
+        recurse: true
+      register: json_files
+
+    - name: Pretty-print JSON files
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+
+          json_file={{ item.path | quote }}
+          temp_file=`mktemp --suffix=.pretty`
+
+          jq . "$json_file" > "$temp_file"
+          mv -f -- "$temp_file" "$json_file"
+      loop: "{{ json_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      changed_when: true
