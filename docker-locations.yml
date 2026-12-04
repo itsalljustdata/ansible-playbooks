@@ -30,7 +30,7 @@
         cmd: "mountpoint {{ theMP | quote }}"
       register: data_mount
       changed_when: false
-      failed_when: data_mount.rc <> 0
+      failed_when: data_mount.rc == 0
 
     - name: Set Docker and containerd data and config directories
       ansible.builtin.set_fact:
