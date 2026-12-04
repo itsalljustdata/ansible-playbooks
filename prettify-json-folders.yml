@@ -25,5 +25,4 @@
       loop: "{{ param_json_folders | reject('equalto', none) | reject('equalto', '') | map('trim') | reject('equalto', '') | list }}"
       loop_control:
         label: "Processing {{ item }}"
-      changed_when: true
 
