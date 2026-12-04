@@ -7,6 +7,7 @@
 
   vars:
     json_folders: "{{ param_json_folders | default([]) }}"
+    param_recurse: "{{ recurse | default(true) }}"
 
   pre_tasks:
     - name: Require JSON folder parameter
@@ -20,7 +21,8 @@
       ansible.builtin.include_tasks: prettify-json-folder.yml
       vars:
          json_folder: "{{ item }}"
-      loop: "{{ param_json_folders }}"
+         recurse: "{{ param_recurse }}"
+      loop: "{{ param_json_folders | reject('equalto', none) | reject('equalto', '') | map('trim') | reject('equalto', '') | list }}"
       loop_control:
         label: "Processing {{ item }}"
       changed_when: true

@@ -6,7 +6,8 @@
   become: false
 
   vars:
-    json_folder: "{{ param_json_folder | default('') }}"
+    param_json_folder: "{{ json_folder | default('') }}"
+    param_recurse: "{{ recurse | default(true) }}"
 
   pre_tasks:
     - name: Require JSON folder parameter
@@ -36,7 +37,7 @@
         patterns:
           - "*.json"
         file_type: file
-        recurse: true
+        recurse: "{{ param_recurse }}"
       register: json_files
 
     - name: Pretty-print JSON files
