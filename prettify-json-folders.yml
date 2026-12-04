@@ -1,0 +1,27 @@
+---
+- name: Pretty-print JSON files recursively
+  hosts: 127.0.0.1
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars:
+    json_folders: "{{ param_json_folders | default([]) }}"
+
+  pre_tasks:
+    - name: Require JSON folder parameter
+      ansible.builtin.assert:
+        that:
+          - param_json_folders | trim | length > 0
+        fail_msg: "json_folders must be supplied and cannot be empty."
+
+  tasks:
+    - name: Run for all JSON folders
+      ansible.builtin.include_tasks: prettify-json-folder.yml
+      vars:
+         json_folder: "{{ item }}"
+      loop: "{{ param_json_folders }}"
+      loop_control:
+        label: "Processing {{ item }}"
+      changed_when: true
+
