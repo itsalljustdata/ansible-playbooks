@@ -26,13 +26,16 @@ ansible-playbook -i localhost, -c local <playbook>.yml
 - `cloudflared.yml` — installs Cloudflared and optionally installs the systemd tunnel service
 - `configure-locale.yml` — generates and sets a parameter-based UTF-8 system locale
 - `docker.yml` — installs Docker and adds a user to the Docker group
-- `docker-locations.yml` - updates Docker folders to mounted block volume location
+- `docker-locations.yml` — migrates Docker/containerd data and configuration directories to mounted block storage
+- `create-mount-symlinks.yml` — creates user-home symlinks to mount-based Compose and Git directories
 - `mount-block-volumes.yml` — starts block-volume automount units and waits for mount paths
 - `netbird.yml` — enrolls the machine in NetBird using a setup key
 - `pangolin.yml` — deploys Pangolin, Gerbil, and Traefik with Docker Compose
 - `ssh-configure.yml` — configures SSH listening ports and authorized keys
 - `ssh-firewall-ufw.yml` — installs and configures UFW for SSH access
 - `zsh.yml` — installs Zsh and Oh My Zsh for a target user
+- `prettify-json-folder.yml` — safely pretty-prints JSON files in one directory recursively
+- `prettify-json-folders.yml` — runs JSON pretty-printing across a supplied list of directories
 
 ## Common Variables
 
