@@ -21,11 +21,14 @@
         path: "{{ param_json_folder }}"
       register: param_json_folder_status
 
-    - name: Require JSON folder to exist
-      ansible.builtin.assert:
-        that:
-          - param_json_folder_status.stat.isdir | default(false)
-        fail_msg: "{{ param_json_folder }} is not an existing directory."
+    - name: Report missing JSON folder and exit gracefully
+      ansible.builtin.debug:
+        msg: "JSON folder {{ param_json_folder }} does not exist; no files will be processed."
+      when: not (param_json_folder_status.stat.isdir | default(false))
+
+    - name: Exit because JSON folder does not exist
+      ansible.builtin.meta: end_play
+      when: not (param_json_folder_status.stat.isdir | default(false))
 
     - name: Find JSON files recursively
       ansible.builtin.find:
@@ -40,12 +43,17 @@
       ansible.builtin.shell:
         executable: /bin/bash
         cmd: |
-          set -euo pipefail
+          set -u
 
           json_file={{ item.path | quote }}
-          temp_file=`mktemp --suffix=.pretty`
+          temp_file=$(mktemp --suffix=.pretty)
 
-          jq . "$json_file" > "$temp_file"
+          if ! jq . "$json_file" > "$temp_file" 2>/dev/null; then
+            echo "Skipping invalid or unreadable JSON: $json_file"
+            rm -f -- "$temp_file"
+            exit 0
+          fi
+
           mv -f -- "$temp_file" "$json_file"
       loop: "{{ json_files.files }}"
       loop_control:
