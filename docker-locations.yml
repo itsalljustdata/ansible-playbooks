@@ -126,6 +126,26 @@
         extended: true
       changed_when: true
 
+    - name: change ownership of destination directories
+      ansible.builtin.file:
+        path: "{{ item.destination }}"
+        owner: root
+        group: docker
+        recurse: true
+      loop: "{{ docker_location_migrations }}"
+      loop_control:
+        label: "Changing ownership of {{ item.destination }}"
+        extended: true
+
+    - name: set permissions of destination directories
+      ansible.builtin.file:
+        path: "{{ item.destination }}"
+        mode: '0755'
+      loop: "{{ docker_location_migrations }}"
+      loop_control:
+        label: "Setting permissions of {{ item.destination }}"
+        extended: true
+
     - name: Replace mapped directories with symlinks
       ansible.builtin.file:
         src: "{{ item.destination }}"
@@ -133,7 +153,7 @@
         state: link
         force: true
         owner: root
-        group: root
+        group: docker
       loop: "{{ docker_location_migrations }}"
       loop_control:
         label: "Linking {{ item.destination }} -> {{ item.source}}"
