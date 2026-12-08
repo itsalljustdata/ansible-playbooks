@@ -176,10 +176,20 @@
           - checkout
           - -B
           - "{{ paramBranch }}"
-          - "--track"
-          - "origin/{{ paramBranch }}"
+          - "refs/remotes/origin/{{ paramBranch }}"
       changed_when: true
       when: local_branch.rc != 0
+
+    - name: Set upstream for checked-out branch
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - branch
+          - "--set-upstream-to=origin/{{ paramBranch }}"
+          - "{{ paramBranch }}"
+      changed_when: true
 
     - name: Switch to existing local branch
       ansible.builtin.command:
