@@ -8,6 +8,7 @@
     paramRepoURL: "{{ repourl | default('') | trim }}"
     paramBranch: "{{ branch | default('main') | trim }}"
     paramBaseFolder: "{{ basefolder | default('.') | trim }}"
+    paramFolderPost: "{{ folderpost | default('') | trim }}"
 
   pre_tasks:
     - name: Validate repository URL
@@ -52,7 +53,7 @@
     - name: Set repository paths
       ansible.builtin.set_fact:
         ansible_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}"
-        git_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}/git"
+        git_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}/{{ paramFolderPost}}"
 
     - name: Git checkout specific branch
       ansible.builtin.git:
