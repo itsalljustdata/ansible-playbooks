@@ -49,7 +49,6 @@
 
   tasks:
 
-
     - name: Set repository paths
       ansible.builtin.set_fact:
         ansible_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}"
@@ -92,3 +91,8 @@
       register: pull_result
       changed_when: pull_result.stdout != ""
       when: not git_result.changed
+
+
+    - name: Show git folder
+      ansible.builtin.debug:
+        msg: "git_folder: {{ git_folder }}"
