@@ -5,37 +5,34 @@
   gather_facts: false
 
   vars:
-    paramRepoURL: "{{ repourl | default('') }}"
-    paramBranch: " {{ branch | default('main') }}"
-    paramBaseFolder: " {{ basefolder | default('.') }}"
+    paramRepoURL: "{{ repourl | default('') | trim }}"
+    paramBranch: "{{ branch | default('main') | trim }}"
+    paramBaseFolder: "{{ basefolder | default('.') | trim }}"
 
   pre_tasks:
     - name: Validate repository URL
       ansible.builtin.assert:
         that:
-          - paramRepoURL is defined
-          - paramRepoURL | trim | length > 0
+          - paramRepoURL | length > 0
         fail_msg: "paramRepoURL is required"
 
     - name: Validate paramBranch
       ansible.builtin.assert:
         that:
-          - paramBranch is defined
-          - paramBranch | trim | length > 0
+          - paramBranch | length > 0
         fail_msg: "paramBranch is required"
 
     - name: Validate base folder
       ansible.builtin.assert:
         that:
-          - paramBaseFolder is defined
-          - paramBaseFolder | trim | length > 0
+          - paramBaseFolder | length > 0
         fail_msg: "paramBaseFolder is required"
-        
+
     - name: Derive repository name
       ansible.builtin.set_fact:
         repo_name: >-
           {{
-            (paramRepoURL | trim)
+            paramRepoURL
             | regex_replace('/+$', '')
             | regex_replace('^[^@]+@[^:]+:', '')
             | regex_replace('^.+://[^/]+/', '')
@@ -51,14 +48,10 @@
         fail_msg: "Could not derive a repository name from {{ paramRepoURL }}"
 
   tasks:
-
     - name: Set repository paths
       ansible.builtin.set_fact:
-        ansible_folder: "{{ paramBaseFolder | trim | regex_replace('/+$', '') }}/{{ repo_name }}"
-
-    - name: set git folder
-      ansible.builtin.set_fact:
-        git_folder: "{{ ansible_folder }}/git"
+        ansible_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}"
+        git_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}/git"
 
     - name: Create repository base folder
       ansible.builtin.file:
@@ -71,25 +64,111 @@
         path: "{{ git_folder }}/.git"
       register: git_repository
 
-    - name: Fetch all remote branches
-      ansible.builtin.command:
-        cmd: git -C "{{ git_folder }}" fetch origin --prune '+refs/heads/*:refs/remotes/origin/*'
-      when: git_repository.stat.exists
-      changed_when: true
-
-    - name: Fetch repository and switch paramBranch
+    - name: Clone repository when it does not exist
       ansible.builtin.git:
-        repo: "{{ paramRepoURL | trim }}"
+        repo: "{{ paramRepoURL }}"
         dest: "{{ git_folder }}"
-        version: "{{ paramBranch | trim }}"
-        update: true
+        version: "HEAD"
+        update: false
         accept_hostkey: true
         force: false
         single_branch: false
+      when: not git_repository.stat.exists
+
+    - name: Fetch all remote branches
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - fetch
+          - origin
+          - --prune
+          - "+refs/heads/*:refs/remotes/origin/*"
+      changed_when: true
+
+    - name: Check remote branch
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - show-ref
+          - --verify
+          - --quiet
+          - "refs/remotes/origin/{{ paramBranch }}"
+      changed_when: false
+      failed_when: false
+      register: remote_branch
+
+    - name: Fail when remote branch is missing
+      ansible.builtin.assert:
+        that:
+          - remote_branch.rc == 0
+        fail_msg: "Remote branch '{{ paramBranch }}' does not exist for {{ paramRepoURL }}"
+
+    - name: Check local branch
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - show-ref
+          - --verify
+          - --quiet
+          - "refs/heads/{{ paramBranch }}"
+      changed_when: false
+      failed_when: false
+      register: local_branch
+
+    - name: Check out and track remote branch
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - checkout
+          - -B
+          - "{{ paramBranch }}"
+          - "--track"
+          - "origin/{{ paramBranch }}"
+      changed_when: true
+      when: local_branch.rc != 0
+
+    - name: Switch to existing local branch
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - checkout
+          - "{{ paramBranch }}"
+      changed_when: true
+      when: local_branch.rc == 0
+
+    - name: Pull branch fast-forward only
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - pull
+          - --ff-only
+          - origin
+          - "{{ paramBranch }}"
+      register: git_pull
+      changed_when: "'Already up to date.' not in git_pull.stdout and 'Already up-to-date.' not in git_pull.stdout"
 
     - name: Verify checked-out paramBranch
       ansible.builtin.command:
-        cmd: git -C "{{ git_folder }}" symbolic-ref --quiet --short HEAD
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - symbolic-ref
+          - --quiet
+          - --short
+          - HEAD
       changed_when: false
       register: current_branch
 
