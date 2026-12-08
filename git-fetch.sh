@@ -2,7 +2,6 @@
 set -e
 
 if [ "$1" == "" ]; then
-  echo "Usage: $0 <branch>"
   theRepoBranch="main"
 else
   theRepoBranch="$1"
@@ -13,7 +12,8 @@ fi
 
 urlPrefix=https://github.com/itsalljustdata/ansible-playbooks/raw/refs/heads/${theRepoBranch}
 
-fetchYML="git-fetch.yml"
+thisFile=$(basename "$0")
+fetchYML="${thisFile%.sh}.yml"
 fetchQual=$(realpath "./$fetchYML")
 
 rm -f $fetchQual
