@@ -48,190 +48,211 @@
         fail_msg: "Could not derive a repository name from {{ paramRepoURL }}"
 
   tasks:
+
+
     - name: Set repository paths
       ansible.builtin.set_fact:
         ansible_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}"
         git_folder: "{{ paramBaseFolder | regex_replace('/+$', '') }}/{{ repo_name }}/git"
 
-    - name: Create repository base folder
-      ansible.builtin.file:
-        path: "{{ ansible_folder }}"
-        state: directory
-        mode: "0755"
-
-    - name: Check whether repository exists
-      ansible.builtin.stat:
-        path: "{{ git_folder }}/.git"
-      register: git_repository
-
-    - name: Clone repository when it does not exist
+    - name: Git checkout specific branch
       ansible.builtin.git:
         repo: "{{ paramRepoURL }}"
         dest: "{{ git_folder }}"
-        version: "HEAD"
-        update: false
-        accept_hostkey: true
-        force: false
-        single_branch: false
-      when: not git_repository.stat.exists
+        version: "{{ paramBranch }}"
+        force: true
+      register: git_result
 
-    - name: Fetch requested remote branch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - fetch
-          - origin
-          - --prune
-          - "+refs/heads/{{ paramBranch }}:refs/remotes/origin/{{ paramBranch }}"
-      changed_when: true
-
-    - name: Check remote branch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - show-ref
-          - --verify
-          - --quiet
-          - "refs/remotes/origin/{{ paramBranch }}"
-      changed_when: false
-      failed_when: false
-      register: remote_branch
-
-    - name: Fail when remote branch is missing
-      ansible.builtin.assert:
-        that:
-          - remote_branch.rc == 0
-        fail_msg: "Remote branch '{{ paramBranch }}' does not exist for {{ paramRepoURL }}"
-
-    - name: Check local branch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - show-ref
-          - --verify
-          - --quiet
-          - "refs/heads/{{ paramBranch }}"
-      changed_when: false
-      failed_when: false
-      register: local_branch
-
-    - name: Read current local branch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - symbolic-ref
-          - --quiet
-          - --short
-          - HEAD
-      changed_when: false
-      failed_when: false
-      register: current_branch_before
-
-    - name: Determine whether a branch switch is required
-      ansible.builtin.set_fact:
-        branch_switch_required: >-
-          {{
-            git_repository.stat.exists
-            and current_branch_before.rc == 0
-            and current_branch_before.stdout | trim != paramBranch
-          }}
-
-    - name: Reset tracked local changes
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - reset
-          - --hard
-          - HEAD
-      changed_when: true
-      when: git_repository.stat.exists and branch_switch_required
-
-    - name: Remove untracked local files
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - clean
-          - -ffd
-      changed_when: true
-      when: git_repository.stat.exists and branch_switch_required
-
-    - name: Check out and track remote branch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - checkout
-          - -B
-          - "{{ paramBranch }}"
-          - "refs/remotes/origin/{{ paramBranch }}"
-      changed_when: true
-      when: local_branch.rc != 0
-
-    - name: Set upstream for checked-out branch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - branch
-          - "--set-upstream-to=origin/{{ paramBranch }}"
-          - "{{ paramBranch }}"
-      changed_when: true
-
-    - name: Switch to existing local branch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - checkout
-          - "{{ paramBranch }}"
-      changed_when: true
-      when: local_branch.rc == 0
-
-    - name: Pull branch fast-forward only
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - pull
-          - --ff-only
-          - origin
-          - "{{ paramBranch }}"
-      register: git_pull
-      changed_when: "'Already up to date.' not in git_pull.stdout and 'Already up-to-date.' not in git_pull.stdout"
-
-    - name: Verify checked-out paramBranch
-      ansible.builtin.command:
-        argv:
-          - git
-          - -C
-          - "{{ git_folder }}"
-          - symbolic-ref
-          - --quiet
-          - --short
-          - HEAD
-      changed_when: false
+    - name: Verify current branch
+      ansible.builtin.shell: "cd {{ git_folder }} && git branch --show-current"
       register: current_branch
+      changed_when: false
 
-    - name: Report result
+    - name: Show deployment info
       ansible.builtin.debug:
-        msg:
-          repository: "{{ paramRepoURL }}"
-          branch: "{{ paramBranch }}"
-          destination: "{{ git_folder }}"
-          current_branch: "{{ current_branch.stdout }}"
+        msg: "Successfully switched to {{ current_branch.stdout }}"
+      when: git_result.changed   
+
+
+  #   - name: Create repository base folder
+  #     ansible.builtin.file:
+  #       path: "{{ ansible_folder }}"
+  #       state: directory
+  #       mode: "0755"
+
+  #   - name: Check whether repository exists
+  #     ansible.builtin.stat:
+  #       path: "{{ git_folder }}/.git"
+  #     register: git_repository
+
+  #   - name: Clone repository when it does not exist
+  #     ansible.builtin.git:
+  #       repo: "{{ paramRepoURL }}"
+  #       dest: "{{ git_folder }}"
+  #       version: "HEAD"
+  #       update: false
+  #       accept_hostkey: true
+  #       force: false
+  #       single_branch: false
+  #     when: not git_repository.stat.exists
+
+  #   - name: Fetch requested remote branch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - fetch
+  #         - origin
+  #         - --prune
+  #         - "+refs/heads/{{ paramBranch }}:refs/remotes/origin/{{ paramBranch }}"
+  #     changed_when: true
+
+  #   - name: Check remote branch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - show-ref
+  #         - --verify
+  #         - --quiet
+  #         - "refs/remotes/origin/{{ paramBranch }}"
+  #     changed_when: false
+  #     failed_when: false
+  #     register: remote_branch
+
+  #   - name: Fail when remote branch is missing
+  #     ansible.builtin.assert:
+  #       that:
+  #         - remote_branch.rc == 0
+  #       fail_msg: "Remote branch '{{ paramBranch }}' does not exist for {{ paramRepoURL }}"
+
+  #   - name: Check local branch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - show-ref
+  #         - --verify
+  #         - --quiet
+  #         - "refs/heads/{{ paramBranch }}"
+  #     changed_when: false
+  #     failed_when: false
+  #     register: local_branch
+
+  #   - name: Read current local branch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - symbolic-ref
+  #         - --quiet
+  #         - --short
+  #         - HEAD
+  #     changed_when: false
+  #     failed_when: false
+  #     register: current_branch_before
+
+  #   - name: Determine whether a branch switch is required
+  #     ansible.builtin.set_fact:
+  #       branch_switch_required: >-
+  #         {{
+  #           git_repository.stat.exists
+  #           and current_branch_before.rc == 0
+  #           and current_branch_before.stdout | trim != paramBranch
+  #         }}
+
+  #   - name: Reset tracked local changes
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - reset
+  #         - --hard
+  #         - HEAD
+  #     changed_when: true
+  #     when: git_repository.stat.exists and branch_switch_required
+
+  #   - name: Remove untracked local files
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - clean
+  #         - -ffd
+  #     changed_when: true
+  #     when: git_repository.stat.exists and branch_switch_required
+
+  #   - name: Check out and track remote branch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - checkout
+  #         - -B
+  #         - "{{ paramBranch }}"
+  #         - "refs/remotes/origin/{{ paramBranch }}"
+  #     changed_when: true
+  #     when: local_branch.rc != 0
+
+  #   - name: Set upstream for checked-out branch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - branch
+  #         - "--set-upstream-to=origin/{{ paramBranch }}"
+  #         - "{{ paramBranch }}"
+  #     changed_when: true
+
+  #   - name: Switch to existing local branch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - checkout
+  #         - "{{ paramBranch }}"
+  #     changed_when: true
+  #     when: local_branch.rc == 0
+
+  #   - name: Pull branch fast-forward only
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - pull
+  #         - --ff-only
+  #         - origin
+  #         - "{{ paramBranch }}"
+  #     register: git_pull
+  #     changed_when: "'Already up to date.' not in git_pull.stdout and 'Already up-to-date.' not in git_pull.stdout"
+
+  #   - name: Verify checked-out paramBranch
+  #     ansible.builtin.command:
+  #       argv:
+  #         - git
+  #         - -C
+  #         - "{{ git_folder }}"
+  #         - symbolic-ref
+  #         - --quiet
+  #         - --short
+  #         - HEAD
+  #     changed_when: false
+  #     register: current_branch
+
+  #   - name: Report result
+  #     ansible.builtin.debug:
+  #       msg:
+  #         repository: "{{ paramRepoURL }}"
+  #         branch: "{{ paramBranch }}"
+  #         destination: "{{ git_folder }}"
+  #         current_branch: "{{ current_branch.stdout }}"
