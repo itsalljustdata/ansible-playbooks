@@ -31,7 +31,7 @@ fi
 
 jsons=$(find "$thisDir" -type f -name "${fetchYML}.json" -print)
 for json in $jsons; do
-  echo "Processing JSON file: $json"
+  echo "JSON file: $json"
   if command -v jq >/dev/null 2>&1; then
     jq '.' "$json"
   fi
