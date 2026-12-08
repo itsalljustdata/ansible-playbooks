@@ -32,5 +32,8 @@ fi
 jsons=$(find "$thisDir" -type f -name "${fetchYML}.json" -print)
 for json in $jsons; do
   echo "Processing JSON file: $json"
-  # ansible-playbook "$fetchQual" -e @"$json" 2>&1 | tee -a "$thisDir/$fetchLog")
+  if command -v jq >/dev/null 2>&1; then
+    jq '.' "$json"
+  fi
+  ansible-playbook "$fetchQual" -e @"$json" 2>&1 | tee -a "$thisDir/$fetchLog")
 done
