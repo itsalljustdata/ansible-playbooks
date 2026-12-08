@@ -64,7 +64,13 @@
       register: git_result
 
     - name: Verify current branch
-      ansible.builtin.shell: "cd {{ git_folder }} && git branch --show-current"
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - branch
+          - --show-current
       register: current_branch
       changed_when: false
 
@@ -74,7 +80,15 @@
       when: git_result.changed
     
     - name: Pull if branch did not change
-      ansible.builtin.shell: "cd {{ git_folder }} && git pull"
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - pull
+          - --ff-only
+          - origin
+          - "{{ paramBranch }}"
       register: pull_result
       changed_when: pull_result.stdout != ""
       when: not git_result.changed
