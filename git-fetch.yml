@@ -1,0 +1,91 @@
+---
+- name: Fetch and switch the Ansible repository
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    paramRepoURL: "{{ repourl | default('') }}"
+    paramBranch: " {{ branch | default('main') }}"
+    paramBaseFolder: " {{ basefolder | default('.') }}"
+
+  pre_tasks:
+    - name: Validate repository URL
+      ansible.builtin.assert:
+        that:
+          - paramRepoURL is defined
+          - paramRepoURL | trim | length > 0
+        fail_msg: "paramRepoURL is required"
+
+    - name: Validate paramBranch
+      ansible.builtin.assert:
+        that:
+          - paramBranch is defined
+          - paramBranch | trim | length > 0
+        fail_msg: "paramBranch is required"
+
+    - name: Validate base folder
+      ansible.builtin.assert:
+        that:
+          - paramBaseFolder is defined
+          - paramBaseFolder | trim | length > 0
+        fail_msg: "paramBaseFolder is required"
+        
+    - name: Derive repository name
+      ansible.builtin.set_fact:
+        repo_name: >-
+          {{
+            (paramRepoURL | trim)
+            | regex_replace('/+$', '')
+            | regex_replace('^[^@]+@[^:]+:', '')
+            | regex_replace('^.+://[^/]+/', '')
+            | regex_replace('^.*/', '')
+            | regex_replace('\.git$', '')
+            | trim
+          }}
+
+    - name: Validate derived repository name
+      ansible.builtin.assert:
+        that:
+          - repo_name | length > 0
+        fail_msg: "Could not derive a repository name from {{ paramRepoURL }}"
+
+  tasks:
+
+    - name: Set repository paths
+      ansible.builtin.set_fact:
+        ansible_folder: "{{ paramBaseFolder | trim | regex_replace('/+$', '') }}/{{ repo_name }}"
+
+    - name: set git folder
+      ansible.builtin.set_fact:
+        git_folder: "{{ ansible_folder }}/git"
+
+    - name: Create repository base folder
+      ansible.builtin.file:
+        path: "{{ ansible_folder }}"
+        state: directory
+        mode: "0755"
+
+    - name: Fetch repository and switch paramBranch
+      ansible.builtin.git:
+        repo: "{{ paramRepoURL | trim }}"
+        dest: "{{ git_folder }}"
+        version: "{{ paramBranch | trim }}"
+        update: true
+        accept_hostkey: true
+        force: false
+        single_branch: true
+
+    - name: Verify checked-out paramBranch
+      ansible.builtin.command:
+        cmd: git -C "{{ git_folder }}" symbolic-ref --quiet --short HEAD
+      changed_when: false
+      register: current_branch
+
+    - name: Report result
+      ansible.builtin.debug:
+        msg:
+          repository: "{{ paramRepoURL }}"
+          branch: "{{ paramBranch }}"
+          destination: "{{ git_folder }}"
+          current_branch: "{{ current_branch.stdout }}"
