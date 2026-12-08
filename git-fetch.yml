@@ -66,6 +66,17 @@
         state: directory
         mode: "0755"
 
+    - name: Check whether repository exists
+      ansible.builtin.stat:
+        path: "{{ git_folder }}/.git"
+      register: git_repository
+
+    - name: Fetch all remote branches
+      ansible.builtin.command:
+        cmd: git -C "{{ git_folder }}" fetch origin --prune '+refs/heads/*:refs/remotes/origin/*'
+      when: git_repository.stat.exists
+      changed_when: true
+
     - name: Fetch repository and switch paramBranch
       ansible.builtin.git:
         repo: "{{ paramRepoURL | trim }}"
@@ -74,7 +85,7 @@
         update: true
         accept_hostkey: true
         force: false
-        single_branch: true
+        single_branch: false
 
     - name: Verify checked-out paramBranch
       ansible.builtin.command:
