@@ -9,11 +9,12 @@ fi
 # git URL for this file
 # https://github.com/itsalljustdata/ansible-playbooks/raw/refs/heads/main/git-fetch.sh
 # it fetches the git-fetch.yml file from the repository
-
 urlPrefix=https://github.com/itsalljustdata/ansible-playbooks/raw/refs/heads/${theRepoBranch}
 
+thisDir=$(dirname "$(realpath "$0")")
 thisFile=$(basename "$0")
 fetchYML="${thisFile%.sh}.yml"
+fetchLog="${thisFile%.sh}.log"
 fetchQual=$(realpath "./$fetchYML")
 
 rm -f $fetchQual
@@ -28,4 +29,8 @@ if command -v yq >/dev/null 2>&1; then
     yq eval -C '.' "${fetchQual}"
 fi
 
-ansible-playbook $fetchQual -e @ansible-playbooks/${fetchYML}.json 2>&1 | tee `dirname $fetchQual`/fetch.log
+jsons=$(find "$thisDir" -type f -name "${fetchYML}.json" -print)
+for json in $jsons; do
+  echo "Processing JSON file: $json"
+  # ansible-playbook "$fetchQual" -e @"$json" 2>&1 | tee -a "$thisDir/$fetchLog")
+done
