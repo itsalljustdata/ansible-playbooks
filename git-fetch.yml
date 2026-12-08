@@ -121,6 +121,52 @@
       failed_when: false
       register: local_branch
 
+    - name: Read current local branch
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - symbolic-ref
+          - --quiet
+          - --short
+          - HEAD
+      changed_when: false
+      failed_when: false
+      register: current_branch_before
+
+    - name: Determine whether a branch switch is required
+      ansible.builtin.set_fact:
+        branch_switch_required: >-
+          {{
+            git_repository.stat.exists
+            and current_branch_before.rc == 0
+            and current_branch_before.stdout | trim != paramBranch
+          }}
+
+    - name: Reset tracked local changes
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - reset
+          - --hard
+          - HEAD
+      changed_when: true
+      when: git_repository.stat.exists and branch_switch_required
+
+    - name: Remove untracked local files
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ git_folder }}"
+          - clean
+          - -ffd
+      changed_when: true
+      when: git_repository.stat.exists and branch_switch_required
+
     - name: Check out and track remote branch
       ansible.builtin.command:
         argv:
