@@ -75,7 +75,7 @@
         single_branch: false
       when: not git_repository.stat.exists
 
-    - name: Fetch all remote branches
+    - name: Fetch requested remote branch
       ansible.builtin.command:
         argv:
           - git
@@ -84,7 +84,7 @@
           - fetch
           - origin
           - --prune
-          - "+refs/heads/*:refs/remotes/origin/*"
+          - "+refs/heads/{{ paramBranch }}:refs/remotes/origin/{{ paramBranch }}"
       changed_when: true
 
     - name: Check remote branch
