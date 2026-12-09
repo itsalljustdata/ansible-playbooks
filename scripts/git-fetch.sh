@@ -84,7 +84,7 @@ fetchQual=$(realpath "$thisDir/$fetchYML")
 rm -f "$fetchQual"
 theURL="$urlPrefix/$fetchYML"
 
-curl --follow --silent --show-error --location \
+curl --silent --show-error --location --fail \
   -H 'Cache-Control: no-cache, no-store' \
   -o "${fetchQual}" \
     "$theURL"
