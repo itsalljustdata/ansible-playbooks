@@ -1,5 +1,5 @@
 #!/bin/bash
-set -ex
+set -e
 
 
 # Optional named parameters. Preserve the existing positional branch argument.
