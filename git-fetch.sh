@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -ex
 
 
 # Optional named parameters. Preserve the existing positional branch argument.
@@ -79,7 +79,7 @@ thisDir=$(dirname "$(realpath "$0")")
 thisFile=$(basename "$0")
 fetchYML="${thisFile%.sh}.yml"
 fetchLog="${thisFile%.sh}.log"
-fetchQual=$(realpath "./$fetchYML")
+fetchQual=$(realpath "$thisDir/$fetchYML")
 
 rm -f "$fetchQual"
 theURL="$urlPrefix/$fetchYML"
