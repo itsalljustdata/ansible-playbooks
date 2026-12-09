@@ -87,7 +87,7 @@
 
         - name: Install Oh My Zsh for the target user
           ansible.builtin.shell:
-            cmd: 'sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended'
+            cmd: 'sh -c "$(curl --follow -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended'
           become_user: "{{ ansible_target_user }}"
           environment:
             HOME: "{{ ansible_target_home }}"

@@ -70,10 +70,10 @@ while [ "$#" -gt 0 ]; do
 done
 
 # git URL for this file
-# https://raw.githubusercontent.com/itsalljustdata/ansible-playbooks/refs/heads/main/git-fetch.sh
+# https://github.com/itsalljustdata/ansible-playbooks/raw/refs/heads/main/scripts//git-fetch.sh
 # it fetches the git-fetch.yml file from the repository
 
-urlPrefix=https://raw.githubusercontent.com/itsalljustdata/ansible-playbooks/refs/heads/${theRepoBranch}
+urlPrefix=https://github.com/itsalljustdata/ansible-playbooks/raw/refs/heads/${theRepoBranch}
 
 thisDir=$(dirname "$(realpath "$0")")
 thisFile=$(basename "$0")
@@ -84,7 +84,7 @@ fetchQual=$(realpath "$thisDir/$fetchYML")
 rm -f "$fetchQual"
 theURL="$urlPrefix/$fetchYML"
 
-curl --silent --show-error --location \
+curl --follow --silent --show-error --location \
   -H 'Cache-Control: no-cache, no-store' \
   -o "${fetchQual}" \
     "$theURL"
