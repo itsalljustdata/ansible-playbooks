@@ -70,9 +70,10 @@ while [ "$#" -gt 0 ]; do
 done
 
 # git URL for this file
-# https://github.com/itsalljustdata/ansible-playbooks/raw/refs/heads/main/git-fetch.sh
+# https://raw.githubusercontent.com/itsalljustdata/ansible-playbooks/refs/heads/main/git-fetch.sh
 # it fetches the git-fetch.yml file from the repository
-urlPrefix=https://github.com/itsalljustdata/ansible-playbooks/raw/refs/heads/${theRepoBranch}
+
+urlPrefix=https://raw.githubusercontent.com/itsalljustdata/ansible-playbooks/refs/heads/${theRepoBranch}
 
 thisDir=$(dirname "$(realpath "$0")")
 thisFile=$(basename "$0")
