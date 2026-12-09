@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install yq if not already installed
 set -e
-if ! command -v yq > /dev/null 2>&1; then
+if [ "$(command -v yq 2>/dev/null)" == "" ]; then
     echo "[INFO] : Installing 'yq'"
     this_arch=$(uname -m)
     case "$this_arch" in
@@ -14,5 +14,5 @@ if ! command -v yq > /dev/null 2>&1; then
     echo "[INFO] : Downloading from '$yqURL'..."
     wget --quiet -O "$yqPath" "$yqURL"
     chmod +x "$yqPath"
-    echo "[INFO] : $(yq --version)"
 fi
+echo "[INFO] : $(yq --version)"
