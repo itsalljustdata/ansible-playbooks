@@ -91,6 +91,8 @@ curl --silent --show-error --location --fail \
 
 if command -v yq >/dev/null 2>&1; then
     yq eval -C '.' "${fetchQual}"
+else
+    echo "[WARNING] yq not found"
 fi
 
 if [ -n "$theRepoJSON" ]; then
