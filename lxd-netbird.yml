@@ -1,0 +1,235 @@
+---
+- name: Deploy NetBird HA Alpine LXC container
+  hosts: all
+  become: true
+  gather_facts: false
+
+  constants:
+    netbird_setup_key_default: "YOUR_SETUP_KEY_HERE"
+    vrrp_state_master: "MASTER"
+    vrrp_state_backup: "BACKUP"
+    vrrp_priority_master: 200
+
+  vars:
+    lxc_container_instance: 1
+    lxc_host_bridge: "br0"
+    virtual_ip_last_octet: 50
+    static_ip_base: "172.16.70"
+    netbird_netmask: "255.255.255.0"
+    netbird_gateway_ip: "{{ static_ip_base }}.1"
+    netbird_dns_servers:
+      - "1.1.1.1"
+      - "9.9.9.9"
+
+    netbird_setup_key: "{{ netbird_setup_key_default }}"
+
+    keepalived_vip_address: "{{ static_ip_base }}.{{ virtual_ip_last_octet }}/24"
+    keepalived_vrrp_router_id: 51
+    keepalived_vrrp_password: "NetBird"
+
+    lxc_memory_limit: "128MB"
+    lxc_cpu_limit: "1"
+
+  pre_tasks:
+
+    - name: make sure lxc_container_instance is an integer and defined
+      ansible.builtin.assert:
+        that:
+          - lxc_container_instance is defined
+          - lxc_container_instance | int == lxc_container_instance
+          - lxc_container_instance | int > 0
+        fail_msg: "lxc_container_instance must be defined and a positive integer."
+
+    - name: Require a NetBird setup key
+      ansible.builtin.assert:
+        that:
+          - netbird_setup_key is defined
+          - netbird_setup_key | trim | length > 0
+          - netbird_setup_key != netbird_setup_key_default
+        fail_msg: "Provide netbird_setup_key through -e netbird_setup_key=<key>."
+
+    - name: Check that LXC is available
+      ansible.builtin.command:
+        argv:
+          - lxc
+          - version
+      register: lxc_version
+      changed_when: false
+
+    - name: Set some facts for the container
+      ansible.builtin.set_fact:
+        lxc_container_name: "netbird-alpine-{{ lxc_container_instance }}"
+        last_octet: "{{ virtual_ip_last_octet + lxc_container_instance }}"
+        netbird_static_ip: "{{ static_ip_base }}.{{ last_octet }}"
+        keepalived_vrrp_state: "{{ vrrp_state_master }}"
+        keepalived_vrrp_priority: "{{ vrrp_priority_master }}"
+
+    - name: Update VRRP state for backup
+      ansible.builtin.set_fact:
+        keepalived_vrrp_state: "{{ vrrp_state_backup }}"
+        keepalived_vrrp_priority: "{{ vrrp_priority_master | int - ((lxc_container_instance | int - 1) * 5) }}"
+      when: (lxc_container_instance | int) != 1
+
+  tasks:
+
+    - name: Manage Alpine NetBird LXD container
+      community.general.lxd_container:
+        name: "{{ lxc_container_name }}"
+        type: container
+        state: started
+        ignore_volatile_options: true
+        wait_for_ipv4_addresses: false
+        timeout: 600
+        source:
+          type: image
+          mode: pull
+          server: https://images.linuxcontainers.org
+          protocol: lxd
+          alias: alpine/edge
+        config:
+          limits.memory: "{{ lxc_memory_limit }}"
+          limits.cpu: "{{ lxc_cpu_limit }}"
+        devices:
+          tun:
+            type: unix-char
+            path: /dev/net/tun
+          eth0:
+            type: nic
+            nictype: bridged
+            parent: "{{ lxc_host_bridge }}"
+            name: eth0
+
+    - name: Configure static network address and DNS
+      ansible.builtin.command:
+        argv:
+          - lxc
+          - exec
+          - "{{ lxc_container_name }}"
+          - --
+          - sh
+          - -c
+          - |
+            cat > /etc/network/interfaces <<'EOF'
+            auto lo
+            iface lo inet loopback
+
+            auto eth0
+            iface eth0 inet static
+                address {{ - netbird_static_ip }}
+                netmask {{ netbird_netmask }}
+                gateway {{ netbird_gateway_ip }}
+            EOF
+
+            printf 'nameserver %s\n' {{ netbird_dns_servers | map('quote') | join(' ') }} > /etc/resolv.conf
+            rc-service networking restart
+      args:
+        executable: /bin/sh
+      register: lxc_network_config
+
+    - name: Configure IP forwarding and non-local IP bind
+      ansible.builtin.command:
+        argv:
+          - lxc
+          - exec
+          - "{{ lxc_container_name }}"
+          - --
+          - sh
+          - -c
+          - |
+            cat > /etc/sysctl.d/99-netbird-ha.conf <<'EOF'
+            net.ipv4.ip_forward = 1
+            net.ipv4.ip_nonlocal_bind = 1
+            EOF
+            sysctl -p /etc/sysctl.d/99-netbird-ha.conf
+
+    - name: Install NetBird and Keepalived packages
+      ansible.builtin.command:
+        argv:
+          - lxc
+          - exec
+          - "{{ lxc_container_name }}"
+          - --
+          - sh
+          - -c
+          - |
+            apk update
+            apk add --no-cache netbird netbird-openrc keepalived keepalived-openrc
+
+    - name: Configure Keepalived
+      ansible.builtin.command:
+        argv:
+          - lxc
+          - exec
+          - "{{ lxc_container_name }}"
+          - --
+          - sh
+          - -c
+          - |
+            cat > /etc/keepalived/keepalived.conf <<'EOF'
+            vrrp_script chk_netbird {
+                script "/usr/bin/pgrep -x netbird"
+                interval 2
+                weight -20
+                fall 2
+                rise 2
+            }
+
+            vrrp_instance VI_NETBIRD {
+                state {{ keepalived_vrrp_state }}
+                interface eth0
+                virtual_router_id {{ keepalived_vrrp_router_id }}
+                priority {{ keepalived_vrrp_priority }}
+                advert_int 1
+
+                authentication {
+                    auth_type PASS
+                    auth_pass {{ keepalived_vrrp_password }}
+                }
+
+                virtual_ipaddress {
+                    {{ keepalived_vip_address }}
+                }
+
+                track_script {
+                    chk_netbird
+                }
+            }
+            EOF
+            rc-update add keepalived default
+            rc-service keepalived restart
+
+    - name: Configure NetBird service
+      ansible.builtin.command:
+        argv:
+          - lxc
+          - exec
+          - "{{ lxc_container_name }}"
+          - --
+          - sh
+          - -c
+          - |
+            rc-update add netbird default
+            rc-service netbird restart
+            netbird up --setup-key '{{ netbird_setup_key }}'
+      no_log: true
+
+  post_tasks:
+
+    - name: Show container IPv4 addresses
+      ansible.builtin.command:
+        argv:
+          - lxc
+          - exec
+          - "{{ lxc_container_name }}"
+          - --
+          - ip
+          - -4
+          - addr
+          - show
+          - eth0
+      register: lxc_ipv4_addresses
+      changed_when: false
+
+    - name: Display container network status
+      ansible.builtin.debug:
+        msg: "{{ lxc_ipv4_addresses.stdout_lines }}"
