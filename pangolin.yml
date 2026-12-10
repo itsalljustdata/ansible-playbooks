@@ -7,10 +7,8 @@
 
   vars:
     pangolin_dashboard_url: "{{ pangolin_dashboard_url | default('') }}"
-    pangolin_base_domain: "{{ pangolin_base_domain | default('') }}"
     pangolin_site_id: "{{ pangolin_site_id | default('') }}"
     pangolin_site_secret: "{{ pangolin_site_secret | default('') }}"
-    pangolin_admin_email: "{{ pangolin_admin_email | default('') }}"
 
 
     theMP: "{{ mount_point | default('') }}"
@@ -29,11 +27,9 @@
       ansible.builtin.assert:
         that:
           - pangolin_dashboard_url | trim | length > 0
-          - pangolin_base_domain | trim | length > 0
+          - pangolin_site_id | trim | length > 0
           - pangolin_site_secret | trim | length > 0
-          - pangolin_admin_email | trim | length > 0
-          - pangolin_stack_name | trim | length > 0
-        fail_msg: "Set pangolin_dashboard_url, pangolin_base_domain, pangolin_site_secret, pangolin_admin_email, and stack_name."
+        fail_msg: "Set pangolin_dashboard_url, pangolin_site_id, pangolin_site_secret."
 
     - name: Require mount point if mount_point is set
       when: theMP is defined and theMP | trim | length > 0
@@ -52,7 +48,7 @@
 
         - name: Set pangolin_install_dir from mount point
           set_fact:
-            pangolin_install_dir: "{{ (theMP ~ '/compose/pangolin/' ~ param_this_host) | quote }}"  
+            pangolin_install_dir: "{{ (theMP ~ '/compose/pangolin/') | quote }}"  
 
     - name: Set pangolin_install_dir to default value
       when: pangolin_install_dir is not defined
@@ -91,12 +87,6 @@
         mode: "0755"
       loop:
         - "{{ pangolin_install_dir }}"
-        - "{{ pangolin_install_dir }}/config"
-        - "{{ pangolin_install_dir }}/config/pangolin"
-        - "{{ pangolin_install_dir }}/config/traefik"
-        - "{{ pangolin_install_dir }}/config/traefik/logs"
-        - "{{ pangolin_install_dir }}/config/letsencrypt"
-        - "{{ pangolin_install_dir }}/config/gerbil"
 
     - name: Check for existing Pangolin Compose file
       ansible.builtin.stat:
@@ -106,125 +96,34 @@
     - name: Create Pangolin config
       when: not pangolin_compose_file.stat.exists
       block:
-      - name: Render Pangolin configuration
-        ansible.builtin.copy:
-          dest: "{{ pangolin_install_dir }}/config/pangolin/config.yml"
-          owner: "{{ pangolin_deploy_user }}"
-          group: "{{ pangolin_deploy_user }}"
-          mode: "0600"
-          content: |
-            app:
-              dashboard_url: "{{ pangolin_dashboard_url }}"
-              log_level: "{{ pangolin_log_level }}"
-
-            domains:
-              domain1:
-                base_domain: "{{ pangolin_base_domain }}"
-                cert_resolver: "{{ pangolin_cert_resolver }}"
-
-            server:
-              secret: "{{ pangolin_site_secret }}"
-              cors:
-                origins:
-                  - "{{ pangolin_cors_origin }}"
-                methods:
-                  - GET
-                  - POST
-                  - PUT
-                  - DELETE
-                  - PATCH
-                allowed_headers:
-                  - X-CSRF-Token
-                  - Content-Type
-                credentials: {{ pangolin_cors_credentials | bool | lower }}
-
-            gerbil:
-              start_port: {{ pangolin_gerbil_start_port | int }}
-              base_endpoint: "{{ pangolin_dashboard_url | regex_replace('^https://', '') }}"
-
-      - name: Render Traefik configuration
-        ansible.builtin.copy:
-          dest: "{{ pangolin_install_dir }}/config/traefik/traefik_config.yml"
-          owner: "{{ pangolin_deploy_user }}"
-          group: "{{ pangolin_deploy_user }}"
-          mode: "0644"
-          content: |
-            api:
-              dashboard: true
-
-            providers:
-              http:
-                endpoint: "http://pangolin:3001/api/v1/traefik-config"
-                pollInterval: "5s"
-              file:
-                filename: "/etc/traefik/dynamic_config.yml"
-
-            certificatesResolvers:
-              letsencrypt:
-                acme:
-                  httpChallenge:
-                    entryPoint: web
-                  email: {{ pangolin_admin_email }}
-                  storage: "/letsencrypt/acme.json"
-
-            entryPoints:
-              web:
-                address: ":80"
-              websecure:
-                address: ":443"
-
-            log:
-              level: "{{ pangolin_log_level }}"
-
-      - name: Render dynamic Traefik routes
-        ansible.builtin.copy:
-          dest: "{{ pangolin_install_dir }}/config/traefik/dynamic_config.yml"
-          owner: "{{ pangolin_deploy_user }}"
-          group: "{{ pangolin_deploy_user }}"
-          mode: "0644"
-          content: |
-            http:
-              routers:
-                redirect-router:
-                  rule: "Host(`{{ pangolin_dashboard_url | regex_replace('^https://', '') }}`)"
-                  entryPoints:
-                    - web
-                  middlewares:
-                    - redirect-to-https
-
-                dashboard-router:
-                  rule: "Host(`{{ pangolin_dashboard_url | regex_replace('^https://', '') }}`)"
-                  entryPoints:
-                    - websecure
-                  service: next-service
-                  tls:
-                    certResolver: letsencrypt
-
-              middlewares:
-                redirect-to-https:
-                  redirectScheme:
-                    scheme: https
-
-              services:
-                next-service:
-                  loadBalancer:
-                    servers:
-                      - url: "http://pangolin:3002"
 
       - name: Create .env file
         ansible.builtin.copy:
           dest: "{{ pangolin_install_dir }}/.env"
           owner: "{{ pangolin_deploy_user }}"
           group: "{{ pangolin_deploy_user }}"
-          mode: "0600"
+          mode: "0644"
           content: |
             TZ={{ system_timezone }}
             PUID={{ user_uid }}
             PGID={{ user_gid }}
-            CONTAINER_PANGOLIN=pangolin
-            CONTAINER_GERBIL=pangolin-gerbil
-            CONTAINER_TRAEFIK=pangolin-traefik
-            
+            CONTAINER_NAME=pangolin
+            COMPOSE_PROJECT_NAME=${CONTAINER_NAME}
+
+      - name: Create Pangolin site config secret
+        ansible.builtin.copy:
+          dest: "{{ pangolin_install_dir }}/pangolin-site-config.secret"
+          owner: "{{ pangolin_deploy_user }}"
+          group: "{{ pangolin_deploy_user }}"
+          mode: "0600"
+          content: |-
+            {{
+              {
+                'id': pangolin_site_id,
+                'secret': pangolin_site_secret,
+                'endpoint': pangolin_dashboard_url
+              } | to_nice_json
+            }}
 
       - name: Render Docker Compose file
         ansible.builtin.copy:
@@ -233,74 +132,33 @@
           group: "{{ pangolin_deploy_user }}"
           mode: "0644"
           content: |
-            name: "{{ pangolin_stack_name }}"
+            name: ${COMPOSE_PROJECT_NAME}
             services:
-              pangolin:
-                image: fosrl/pangolin:latest
-                container_name: "${CONTAINER_PANGOLIN}"
+              pangolin-site:
+                image: fosrl/pangolin-cli
+                container_name: ${CONTAINER_NAME}
                 restart: unless-stopped
-                deploy:
-                  resources:
-                    limits:
-                      memory: 1g
-                    reservations:
-                      memory: 256m
-                volumes:
-                  - /etc/localtime:/etc/localtime:ro
-                  - ./config/pangolin:/app/config
+                command:
+                  - up
+                  - site
                 environment:
-                  SITE_ID: "{{ pangolin_site_id }}"
-                  SITE_SECRET: "{{ pangolin_site_secret }}"
-                env_file:
-                  - "{{ pangolin_install_dir }}/.env"
+                  - CONFIG_FILE=/run/secrets/pangolin-site-config
+                  - HEALTH_FILE=/tmp/healthy
+                  - TZ=${TZ:-Australia/Perth}
+                volumes:
+                  - /tmp:/tmp
+                  - /etc/localtime:/etc/localtime:ro
                 healthcheck:
-                  test: ["CMD", "curl", "-f", "http://localhost:3001/api/v1/"]
-                  interval: "3s"
-                  timeout: "3s"
-                  retries: 15
-
-
-              gerbil:
-                image: fosrl/gerbil:1.0.0
-                container_name: "${CONTAINER_GERBIL}"
-                restart: unless-stopped
-                depends_on:
-                  pangolin:
-                    condition: service_healthy
-                command:
-                  - --reachableAt=http://gerbil:3003
-                  - --generateAndSaveKeyTo=/var/config/key
-                  - --remoteConfig=http://pangolin:3001/api/v1/gerbil/get-config
-                  - --reportBandwidthTo=http://pangolin:3001/api/v1/gerbil/receive-bandwidth
-                volumes:
-                  - /etc/localtime:/etc/localtime:ro
-                  - ./config/gerbil:/var/config
-                cap_add:
-                  - NET_ADMIN
-                  - SYS_MODULE
-                ports:
-                  - "80:80"
-                  - "443:443"
-                  - "{{ pangolin_gerbil_start_port }}:{{ pangolin_gerbil_start_port }}/udp"
-                env_file:
-                  - "{{ pangolin_install_dir }}/.env"
-
-              traefik:
-                image: traefik:v3.4.1
-                container_name: "${CONTAINER_TRAEFIK}"
-                restart: unless-stopped
-                network_mode: service:gerbil
-                depends_on:
-                  pangolin:
-                    condition: service_healthy
-                command:
-                  - --configFile=/etc/traefik/traefik_config.yml
-                volumes:
-                  - /etc/localtime:/etc/localtime:ro
-                  - ./config/traefik:/etc/traefik:ro
-                  - ./config/letsencrypt:/letsencrypt
-                env_file:
-                  - "{{ pangolin_install_dir }}/.env"
+                  test: ["CMD-SHELL", "[ -f /tmp/healthy ]"]
+                  interval: 30s
+                  timeout: 5s
+                  start_period: 30s
+                  retries: 3
+                secrets:
+                  - pangolin-site-config
+            secrets:
+              pangolin-site-config:
+                file: ./pangolin-site-config.secret
 
             networks:
               default:
