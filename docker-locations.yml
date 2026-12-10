@@ -126,16 +126,20 @@
         extended: true
       changed_when: true
 
-    - name: change ownership of destination directories
-      ansible.builtin.file:
-        path: "{{ item.destination }}"
-        owner: root
-        group: docker
-        recurse: true
+    - name: Change ownership of destination directories without following symlinks
+      vars:
+        destination_dir: "{{ item.destination }}"
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -euo pipefail
+
+          destination_dir={{ destination_dir | quote }}
+          find -P "$destination_dir" -xdev -exec chown -h root:docker {} +
       loop: "{{ docker_location_migrations }}"
       loop_control:
         label: "Changing ownership of {{ item.destination }}"
-        extended: true
+      changed_when: true
 
     - name: set permissions of destination directories
       ansible.builtin.file:
