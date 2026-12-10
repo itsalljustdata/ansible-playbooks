@@ -3,12 +3,10 @@
   hosts: all
   gather_facts: false
 
-  constants:
-    defaults: {
-      version_cmd: --version
-    }
-
   vars:
+    defaults: {
+      version_cmd: "--version"
+    }
     app: ""
     version_cmd: "{{ defaults.version_cmd }}"
     

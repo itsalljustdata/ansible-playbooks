@@ -4,7 +4,8 @@
   become: true
   gather_facts: false
 
-  constants:
+  vars:
+
     defaults: {
       venv_name: "oci-cli",
       packages_to_install: "oci-cli",
@@ -16,7 +17,6 @@
       version_cmd: "--version"
     }
 
-  vars:
     venv_name: "{{ defaults.venv_name }}"
     packages_to_install: "{{ defaults.packages_to_install }}"
     pipx_bin: "{{ defaults.pipx_bin }}"

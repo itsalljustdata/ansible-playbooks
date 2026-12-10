@@ -4,13 +4,12 @@
   become: true
   gather_facts: false
 
-  constants:
+  vars:
     netbird_setup_key_default: "YOUR_SETUP_KEY_HERE"
     vrrp_state_master: "MASTER"
     vrrp_state_backup: "BACKUP"
     vrrp_priority_master: 200
 
-  vars:
     lxc_container_instance: 1
     lxc_host_bridge: "br0"
     virtual_ip_last_octet: 50

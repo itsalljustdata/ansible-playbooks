@@ -4,16 +4,15 @@
   become: true
   gather_facts: false
 
-  constants:
+
+  vars:
+
     defaults: {
       pipx_home: "/opt/pipx",
       pipx_bin: "/usr/local/bin",
       venv_name: "venv_default"
     }
-    c: 3
-  
 
-  vars:
     venv_name: ""
     requirements_file: ""
     packages_to_install: []
