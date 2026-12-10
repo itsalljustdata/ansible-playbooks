@@ -1,0 +1,55 @@
+---
+- name: get the app version
+  hosts: all
+  gather_facts: false
+
+  constants:
+    defaults: {
+      version_cmd: --version
+    }
+
+  vars:
+    app: ""
+    version_cmd: "{{ defaults.version_cmd }}"
+    
+  pre_tasks:
+    - name: Ensure app variable is defined
+      ansible.builtin.assert:
+        that:
+          - app is defined
+          - app != ""
+          - version_cmd is defined
+          - version_cmd != ""
+        fail_msg: "The 'app' and 'version_cmd' variables must be defined."
+    
+  tasks:
+    - name: Check up on installation
+      block:
+        - name: see if the app is in path
+          ansible.builtin.command:
+            argv:
+              - "which"
+              - "{{ app }}"
+          register: app_path
+          changed_when: false
+          failed_when: app_path.rc != 0
+
+        - name: Verify app installation
+          ansible.builtin.command:
+            argv:
+              - "{{ app }}"
+              - "{{ version_cmd }}"
+          register: app_version
+          changed_when: false
+
+        - name: Show app version
+          ansible.builtin.debug:
+            msg: "{{ app }} Version:\n{{ app_version.stdout }}"
+      rescue:
+        - name: Show failure details
+          ansible.builtin.debug:
+            msg: "{{ app }} {{ version_cmd }} failed: {{ app_version.stderr | default('unknown error') }}"
+
+        - name: Report app installation failure
+          ansible.builtin.fail:
+            msg: "{{ app }} {{ version_cmd }} failed"

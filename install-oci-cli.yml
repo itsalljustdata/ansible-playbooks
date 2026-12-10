@@ -1,0 +1,53 @@
+---
+- name: Install or upgrade the OCI CLI system-wide
+  hosts: all
+  become: true
+  gather_facts: false
+
+  constants:
+    defaults: {
+      venv_name: "oci-cli",
+      packages_to_install: "oci-cli",
+      pipx_bin: "/usr/local/bin"
+    }
+
+    check_args: {
+      app: "oci",
+      version_cmd: "--version"
+    }
+
+  vars:
+    venv_name: "{{ defaults.venv_name }}"
+    packages_to_install: "{{ defaults.packages_to_install }}"
+    pipx_bin: "{{ defaults.pipx_bin }}"
+
+  pre_tasks:
+
+    - name: set vars to defaults if not set
+      ansible.builtin.set_fact:
+        install_args: {
+          venv_name: "{{ venv_name | default(defaults.venv_name) }}",
+          packages_to_install: "{{ packages | default(defaults.packages_to_install) }}",
+          pipx_bin: "{{ pipx_bin | default(defaults.pipx_bin) }}"
+        }
+
+  tasks:
+  
+    - name: Install application
+      block:
+        - name: call task
+          ansible.builtin.include_tasks: pipx-install.yml
+          vars:
+            venv_name: "{{ install_args.venv_name }}"
+            packages_to_install: "{{ install_args.packages_to_install }}"
+            pipx_bin: "{{ install_args.pipx_bin }}"
+      rescue:
+        - name: Report installation failure
+          ansible.builtin.fail:
+            msg: "installation failed"
+
+    - name: Check application installation
+      ansible.builtin.include_tasks: get-app-version.yml
+      vars: 
+        app: "{{ check_args.app }}"
+        version_cmd: "{{ check_args.version_cmd }}"

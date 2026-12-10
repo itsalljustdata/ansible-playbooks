@@ -1,0 +1,172 @@
+---
+- name: Install or upgrade python packages via pipx
+  hosts: all
+  become: true
+  gather_facts: false
+
+  constants:
+    defaults: {
+      pipx_home: "/opt/pipx",
+      pipx_bin: "/usr/local/bin",
+      venv_name: "venv_default"
+    }
+    c: 3
+  
+
+  vars:
+    venv_name: ""
+    requirements_file: ""
+    packages_to_install: []
+
+    pipx_home: ""
+    pipx_bin: ""
+
+  pre_tasks:
+  
+    - name: set defaults if not set
+      ansible.builtin.set_fact:
+        pipx_bin: "{{ pipx_bin | default(defaults.pipx_bin) }}"
+        venv_name: "{{ venv_name | default(defaults.venv_name) }}"
+        pipx_home: "{{ pipx_home | default(defaults.pipx_home) }}"
+        packages_to_install: "{{ packages_to_install | default([]) | list }}"
+
+    - name: Check whether requirements file is set
+      ansible.builtin.stat:
+        path: "{{ requirements_file }}"
+      register: pipx_requirements_file
+      when: requirements_file | trim | length > 0
+
+    - name: make sure no packages_to_install and requirements file conflict
+      ansible.builtin.assert:
+        that:
+          - not (packages_to_install | length > 0)
+        fail_msg: "Cannot have both packages_to_install and requirements file set"
+      when: pipx_requirements_file is defined
+
+    - name: Validate requirements file
+      ansible.builtin.assert:
+        that:
+          - pipx_requirements_file.stat.exists
+          - pipx_requirements_file.stat.isreg
+        fail_msg: "requirements_file does not exist or is not a regular file: {{ requirements_file }}"
+      when: requirements_file | trim | length > 0
+
+    - name: Read packages from requirements file
+      ansible.builtin.slurp:
+        src: "{{ requirements_file }}"
+      register: pipx_requirements_content
+      when: requirements_file | trim | length > 0
+
+    - name: Make sure requirements file contains no pip index configuration
+      ansible.builtin.assert:
+        that:
+          - >-
+            (
+              (pipx_requirements_content.content | b64decode).splitlines()
+              | select('match', '^[[:space:]]*(-i|--index-url|--extra-index-url|--find-links)([[:space:]]|=)')
+              | list
+              | length
+            ) == 0
+        fail_msg: "requirements_file cannot contain pip index configuration lines"
+      when: requirements_file | trim | length > 0
+
+    - name: Use requirements file packages
+      ansible.builtin.set_fact:
+        packages_to_install: >-
+          {{
+            (pipx_requirements_content.content | b64decode).splitlines()
+          }}
+      when: requirements_file | trim | length > 0
+
+    - name: Make sure packages to install is a list without empty entries
+      ansible.builtin.set_fact:
+        packages_to_install: >-
+          {{
+            (
+              packages_to_install
+              if packages_to_install is sequence and packages_to_install is not string
+              else [packages_to_install]
+            )
+            | map('string')
+            | map('regex_replace', '#.*$', '')
+            | map('trim')
+            | reject('equalto', '')
+            | list
+          }}
+
+    - name: make sure pipx_home value is set
+      ansible.builtin.assert:
+        that:
+          - pipx_home | length > 0
+        fail_msg: "pipx_home is not set"
+
+    - name: make sure values are set
+      ansible.builtin.assert:
+        that:
+          - item.value | string | trim | length > 0
+        fail_msg: "'{{ item.name }}' is not set"
+      loop:
+        - name: pipx_home
+          value: "{{ pipx_home }}"
+        - name: pipx_bin
+          value: "{{ pipx_bin }}"
+        - name: venv_name
+          value: "{{ venv_name }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: make sure packages to install is not empty
+      ansible.builtin.assert:
+        that:
+          - packages_to_install | length > 0
+        fail_msg: "No packages specified for installation"
+
+    - name: Initialize pipx arguments
+      ansible.builtin.set_fact:
+        pipx_args: []
+
+    - name: Set pipx arguments
+      ansible.builtin.set_fact:
+        pipx_args: "{{ pipx_args + [pipx_arg] }}"
+      vars:
+        pipx_arg:
+          name: "{{ item }}"
+          state: "{{ 'present' if ('=' in item) else 'latest' }}"
+          pipx_home: "{{ pipx_home }}"
+          pipx_bin: "{{ pipx_bin }}"
+          force: true
+      loop: "{{ packages_to_install }}"
+
+    - name: set install name label
+      ansible.builtin.set_fact:
+        install_name_label: "pipx install {{ pipx_args | length }} packages"
+      when: pipx_args | length > packages_len_cutoff
+      changed_when: false
+
+    - name: set install name label for fewer packages
+      ansible.builtin.set_fact:
+        install_name_label: "pipx install {{ join(pipx_args | map(attribute='name'), ', ') }}"
+      when: pipx_args | length <= packages_len_cutoff
+      changed_when: false
+
+  tasks:
+
+    - name: Install Python and pipx support
+      ansible.builtin.package:
+        name:
+          - python3
+          - python3-venv
+          - pipx
+        state: present
+
+    - name: {{ install_name_label }}
+      community.general.pipx:
+        name: "{{ item.name }}"
+        state: "{{ item.state }}"
+        pipx_home: "{{ item.pipx_home }}"
+        pipx_bin: "{{ item.pipx_bin }}"
+        force: "{{ item.force }}"
+      loop: "{{ pipx_args }}"
+      loop_control:
+        extended: true
+        label: "{{ ansible_loop.index }}/{{ ansible_loop.length }}. Installing {{ item.name }}"

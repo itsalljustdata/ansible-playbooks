@@ -2,6 +2,8 @@ collections:
   - name: https://github.com/netbirdio/ansible-netbird/releases/download/v1.5.0/community-ansible_netbird-1.5.0.tar.gz
     type: url
   - name: community.general
+  - name: community.docker
+  - name: community.proxmox
 # roles:
 #   - name: zorlin.netbird
 #     src: https://github.com/Zorlin/ansible-role-netbird.git
