@@ -31,7 +31,7 @@
         fail_msg: "ssh_port, extra_ssh_port must contain only integer TCP ports between 1 and 65535."
 
     - name: default openssh configuration for UFW
-      ansible.builtin.setfact:
+      ansible.builtin.set_fact:
         openssh_profile_default: |-
           [OpenSSH]
           title=Secure shell server, an rshd replacement
