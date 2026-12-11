@@ -78,7 +78,7 @@
           {% for ssh_port_entry in ssh_ports %}
           Port {{ ssh_port_entry | int }}
           {% endfor %}
-      when: length(ssh_ports) > 1 or ssh_ports[0] != defaults.ssh_port
+      when: ssh_ports | length > 1 or ssh_ports[0] != defaults.ssh_port
 
     - name: Configure SSH authentication
       ansible.builtin.copy:
