@@ -9,6 +9,7 @@
     debug_display_on: "{{ debug_display | default(false) }}"
 
     ufw_comment: "Ansible {{ ansible_play_name }}"
+    subnet_cidr_block: "{{ subnet_cidr_block | default('') }}"
 
     param_ssh_port: "{{ ssh_port | default(22) }}"
     param_extra_ssh_port: >-
@@ -99,6 +100,13 @@
         rule: allow
         name: OpenSSH
         comment: "{{ ufw_comment }}"
+
+    - name: Allow traffic from the private subnet
+      community.general.ufw:
+        rule: allow
+        from_ip: "{{ subnet_cidr_block }}"
+        comment: "{{ ufw_comment }} - Private subnet"
+      when: subnet_cidr_block is defined and subnet_cidr_block != ""
 
     - name: Enable UFW
       community.general.ufw:
