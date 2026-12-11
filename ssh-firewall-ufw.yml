@@ -114,8 +114,8 @@
 
     - name: Display verbose UFW status
       ansible.builtin.debug:
-        msg: "{{ ufw_status_verbose.stdout | to_nice_json(indent=2) }}"
+        var: ufw_status_verbose.stdout | to_nice_json(indent=2)
 
     - name: Display numbered UFW status
       ansible.builtin.debug:
-        msg: "{{ ufw_status_numbered.stdout | to_nice_json(indent=2) }}"
+        var: ufw_status_numbered.stdout_lines | to_nice_json(indent=2)
