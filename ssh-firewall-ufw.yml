@@ -109,5 +109,5 @@
 
     - name: Display UFW status
       ansible.builtin.debug:
-        msg: "{{ item.item }} UFW status:\n{{ item.stdout_lines | join('\n') }}"
+        msg: "{{ item.item }} UFW status: {{ item.stdout }}"
       loop: "{{ ufw_statuses.results }}"
