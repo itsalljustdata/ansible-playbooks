@@ -11,7 +11,12 @@
     ufw_comment: "Ansible {{ ansible_play_name }}"
 
     param_ssh_port: "{{ ssh_port | default(22) }}"
-    param_extra_ssh_port: "{{ [try(extra_ssh_port,null)] | default([]) }}"
+    param_extra_ssh_port: >-
+      {{
+        extra_ssh_port
+        if (extra_ssh_port is defined and extra_ssh_port is iterable and extra_ssh_port is not string)
+        else ([extra_ssh_port] if (extra_ssh_port is defined and extra_ssh_port is not none) else [])
+      }}
 
     ssh_ports_all: "{{ ([param_ssh_port | int] + (param_extra_ssh_port | map('int') | list)) | unique }}"
 
@@ -114,7 +119,7 @@
 
     - name: Display verbose UFW status
       ansible.builtin.debug:
-        msg: ufw_status_verbose.stdout
+        msg: "{{ ufw_status_verbose.stdout }}"
 
     - name: Display numbered UFW status
       ansible.builtin.debug:
