@@ -3,6 +3,7 @@
   hosts: 127.0.0.1
   connection: local
   become: true
+  gather_facts: true
 
   vars:
     debug_display_on: "{{ debug_display | default(false) }}"
@@ -20,7 +21,6 @@
   pre_tasks:
 
     - name: Set createdBy variable
-      gather_facts: true
       set_fact:
         createdBy: |-
           #
