@@ -8,6 +8,7 @@
 
     debug_display_on: "{{ debug_display | default(false) }}"
 
+    ufw_comment: "{{ ansible_play_name }}"
 
     param_ssh_port: "{{ ssh_port | default(22) }}"
     param_extra_ssh_port: "{{ [extra_ssh_port] | default([]) }}"
@@ -45,27 +46,45 @@
       community.general.ufw:
         policy: deny
         direction: incoming
+        comment: "{{ ufw_comment }}"
 
     - name: Set default outgoing policy
       community.general.ufw:
         policy: allow
         direction: outgoing
+        comment: "{{ ufw_comment }}"
 
-    - name: Allow SSH service
+    - name: Allow extra SSH ports
       community.general.ufw:
         rule: allow
         name: OpenSSH
-
-    - name: Allow configured SSH ports
-      community.general.ufw:
-        rule: allow
         port: "{{ item }}"
         proto: tcp
+        comment: "{{ ufw_comment }}"
       loop: "{{ ssh_ports_all }}"
+
+    # - name: Configure UFW OpenSSH app profile
+    #   ansible.builtin.copy:
+    #     dest: /etc/ufw/applications.d/openssh-server
+    #     owner: root
+    #     group: root
+    #     mode: "0644"
+    #     content: |
+    #       [OpenSSH]
+    #       title=Secure shell server, an rshd replacement
+    #       description=OpenSSH is a free implementation of the Secure Shell protocol.
+    #       ports={{ ssh_ports_all | join(',') }}/tcp
+
+    - name: Allow SSH service through its app profile
+      community.general.ufw:
+        rule: allow
+        name: OpenSSH
+        comment: "{{ ufw_comment }}"
 
     - name: Enable UFW
       community.general.ufw:
         state: enabled
+        comment: "{{ ufw_comment }}"
 
     - name: Get UFW status
       ansible.builtin.command:
@@ -75,4 +94,4 @@
 
     - name: Display UFW status
       ansible.builtin.debug:
-        var: ufw_status.stdout_lines
+        msg: "{{ ufw_status.stdout_lines }}"

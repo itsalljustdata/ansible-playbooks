@@ -18,6 +18,7 @@
     ssh_authorized_keys: "{{ ssh_authorized_keys | default(defaults.ssh_authorized_keys) }}"
 
   pre_tasks:
+
     - name: Set createdBy variable
       gather_facts: true
       set_fact:
@@ -51,8 +52,6 @@
       loop_control:
         loop_var: item
         
-
-
   tasks:
     - name: Ensure SSH drop-in directory exists
       ansible.builtin.file:
