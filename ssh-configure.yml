@@ -158,7 +158,7 @@
         reload: true
       loop:
         - name: net.ipv4.conf.all.rp_filter
-        - name: net.ipv4.conf.enp0s6.rp_filter
+        - name: "net.ipv4.conf.{{ ansible_facts.default_ipv4.interface }}.rp_filter"
 
     - name: Allow SSH port in iptables
       ansible.builtin.iptables:
