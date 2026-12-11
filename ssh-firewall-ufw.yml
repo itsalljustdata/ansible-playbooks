@@ -114,7 +114,7 @@
 
     - name: Display verbose UFW status
       ansible.builtin.debug:
-        var: ufw_status_verbose.stdout
+        msg: ufw_status_verbose.stdout
 
     - name: Display numbered UFW status
       ansible.builtin.debug:
