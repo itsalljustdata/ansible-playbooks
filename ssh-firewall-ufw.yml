@@ -100,12 +100,16 @@
         state: enabled
         comment: "{{ ufw_comment }}"
 
-    - name: Get UFW status
-      ansible.builtin.command:
-        cmd: ufw status verbose
-      register: ufw_status
-      changed_when: false
+    - name: get status of UFW
+      block:
+      - name: Get UFW status
+        ansible.builtin.command:
+          cmd: ufw status {{ item }}
+        register: ufw_status
+        changed_when: false
 
-    - name: Display UFW status
-      ansible.builtin.debug:
-        msg: "{{ ufw_status.stdout_lines | trim }}"
+      - name: "Display {{ item }} UFW status"
+        ansible.builtin.debug:
+          msg: "{{ item }} UFW status:\n{{ ufw_status.stdout_lines | join('\n') }}"
+
+      loop: "{{ ['verbose', 'numbered'] }}"
