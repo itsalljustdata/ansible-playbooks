@@ -11,7 +11,7 @@
     ufw_comment: "Ansible {{ ansible_play_name }}"
 
     param_ssh_port: "{{ ssh_port | default(22) }}"
-    param_extra_ssh_port: "{{ [extra_ssh_port] | default([]) }}"
+    param_extra_ssh_port: "{{ [try(extra_ssh_port,null)] | default([]) }}"
 
     ssh_ports_all: "{{ ([param_ssh_port | int] + (param_extra_ssh_port | map('int') | list)) | unique }}"
 
