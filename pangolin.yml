@@ -12,13 +12,13 @@
 
 
     theMP: "{{ mount_point | default('') }}"
-    param_this_host: "{{ this_host | default(ansible_facts['hostname'] | default('localhost')) }}"
+    # param_this_host: "{{ this_host | default(ansible_facts['hostname'] | default('localhost')) }}"
     pangolin_deploy_user: "{{ pangolin_deploy_user | default(ansible_facts['env']['USER'] | default('root')) }}"
-    pangolin_log_level: "{{ pangolin_log_level | default('INFO') }}"
-    pangolin_cert_resolver: "{{ pangolin_cert_resolver | default('letsencrypt') }}"
-    pangolin_cors_origin: "{{ pangolin_cors_origin | default(pangolin_dashboard_url) }}"
-    pangolin_cors_credentials: "{{ pangolin_cors_credentials | default(true) }}"
-    pangolin_gerbil_start_port: "{{ pangolin_gerbil_start_port | default(51820) }}"
+    # pangolin_log_level: "{{ pangolin_log_level | default('INFO') }}"
+    # pangolin_cert_resolver: "{{ pangolin_cert_resolver | default('letsencrypt') }}"
+    # pangolin_cors_origin: "{{ pangolin_cors_origin | default(pangolin_dashboard_url) }}"
+    # pangolin_cors_credentials: "{{ pangolin_cors_credentials | default(true) }}"
+    # pangolin_gerbil_start_port: "{{ pangolin_gerbil_start_port | default(51820) }}"
 
     pangolin_stack_name: "{{ stack_name | default('pangolin') }}"
 
@@ -107,8 +107,9 @@
             TZ={{ system_timezone }}
             PUID={{ user_uid }}
             PGID={{ user_gid }}
+            IMAGE=fosrl/pangolin-cli
             CONTAINER_NAME=pangolin
-            COMPOSE_PROJECT_NAME=${CONTAINER_NAME}
+            COMPOSE_PROJECT_NAME={{ pangolin_stack_name }}
 
       - name: Create Pangolin site config secret
         ansible.builtin.copy:
@@ -135,7 +136,7 @@
             name: ${COMPOSE_PROJECT_NAME}
             services:
               pangolin-site:
-                image: fosrl/pangolin-cli
+                image: ${IMAGE}
                 container_name: ${CONTAINER_NAME}
                 restart: unless-stopped
                 command:
