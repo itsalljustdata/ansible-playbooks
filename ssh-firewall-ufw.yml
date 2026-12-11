@@ -54,26 +54,27 @@
         direction: outgoing
         comment: "{{ ufw_comment }}"
 
-    - name: Allow extra SSH ports
-      community.general.ufw:
-        rule: allow
-        name: OpenSSH
-        port: "{{ item }}"
-        proto: tcp
-        comment: "{{ ufw_comment }}"
-      loop: "{{ ssh_ports_all }}"
+    - name: Read existing UFW OpenSSH app profile
+      ansible.builtin.slurp:
+        src: /etc/ufw/applications.d/openssh-server
+      register: openssh_profile
+      failed_when: false
 
-    # - name: Configure UFW OpenSSH app profile
-    #   ansible.builtin.copy:
-    #     dest: /etc/ufw/applications.d/openssh-server
-    #     owner: root
-    #     group: root
-    #     mode: "0644"
-    #     content: |
-    #       [OpenSSH]
-    #       title=Secure shell server, an rshd replacement
-    #       description=OpenSSH is a free implementation of the Secure Shell protocol.
-    #       ports={{ ssh_ports_all | join(',') }}/tcp
+    - name: Write UFW OpenSSH app profile with updated ports
+      ansible.builtin.copy:
+        dest: /etc/ufw/applications.d/openssh-server
+        owner: root
+        group: root
+        mode: "0644"
+        content: >-
+          {{
+            (
+              (openssh_profile.content | b64decode)
+              if openssh_profile.content is defined
+              else '[OpenSSH]\ntitle=Secure shell server, an rshd replacement\ndescription=OpenSSH is a free implementation of the Secure Shell protocol.\n'
+            )
+            | regex_replace('(?m)^ports=.*$', 'ports=' ~ (ssh_ports_all | join(',')) ~ '/tcp')
+          }}
 
     - name: Allow SSH service through its app profile
       community.general.ufw:
