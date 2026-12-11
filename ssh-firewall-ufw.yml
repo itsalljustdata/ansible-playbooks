@@ -114,8 +114,10 @@
 
     - name: Display verbose UFW status
       ansible.builtin.debug:
-        msg: "{{ ufw_status_verbose.stdout }}"
+        msg: "{{ item }}"
+      loop: "{{ ufw_status_verbose.stdout_lines }}"
 
     - name: Display numbered UFW status
       ansible.builtin.debug:
-        msg: "{{ ufw_status_numbered.stdout }}"
+        msg: "{{ item }}"
+      loop: "{{ ufw_status_numbered.stdout_lines }}"
