@@ -8,7 +8,7 @@
 
     debug_display_on: "{{ debug_display | default(false) }}"
 
-    ufw_comment: "{{ ansible_play_name }}"
+    ufw_comment: "Ansible {{ ansible_play_name }}"
 
     param_ssh_port: "{{ ssh_port | default(22) }}"
     param_extra_ssh_port: "{{ [extra_ssh_port] | default([]) }}"
@@ -29,6 +29,14 @@
           - ssh_ports_all | map('int') | min >= 1
           - ssh_ports_all | map('int') | max <= 65535
         fail_msg: "ssh_port, extra_ssh_port must contain only integer TCP ports between 1 and 65535."
+
+    - name: default openssh configuration for UFW
+      ansible.builtin.setfact:
+        openssh_profile_default: |-
+          [OpenSSH]
+          title=Secure shell server, an rshd replacement
+          description=OpenSSH is a free implementation of the Secure Shell protocol.
+          ports=22/tcp
 
   tasks:
 
@@ -60,21 +68,26 @@
       register: openssh_profile
       failed_when: false
 
+    - name: set existing content fact
+      ansible.builtin.set_fact:
+        openssh_profile_content_current: "{{ openssh_profile.content | b64decode if openssh_profile.content is defined else openssh_profile_default }}"
+
+    - name: get content for updated UFW OpenSSH app profile
+      set_fact:
+        openssh_profile_content_updated: >-
+          {{
+            openssh_profile_content_current
+            | regex_replace('(?m)^ports=.*$', 'ports=' ~ (ssh_ports_all | join(',')) ~ '/tcp')
+          }} 
+
     - name: Write UFW OpenSSH app profile with updated ports
       ansible.builtin.copy:
         dest: /etc/ufw/applications.d/openssh-server
         owner: root
         group: root
         mode: "0644"
-        content: >-
-          {{
-            (
-              (openssh_profile.content | b64decode)
-              if openssh_profile.content is defined
-              else '[OpenSSH]\ntitle=Secure shell server, an rshd replacement\ndescription=OpenSSH is a free implementation of the Secure Shell protocol.\n'
-            )
-            | regex_replace('(?m)^ports=.*$', 'ports=' ~ (ssh_ports_all | join(',')) ~ '/tcp')
-          }}
+        content: "{{ openssh_profile_content_updated }}"
+      when: openssh_profile_content_updated is defined and openssh_profile_content_updated <> openssh_profile_content_current
 
     - name: Allow SSH service through its app profile
       community.general.ufw:
