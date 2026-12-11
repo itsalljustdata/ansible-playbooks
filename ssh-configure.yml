@@ -27,8 +27,8 @@
           # Created by Ansible {{ now().strftime('%Y-%m-%d %H:%M') }}
           #
           # Play Name   : {{ ansible_play_name }}
-          # Host        : {{ ansible_host }}
-          # Ansible User: {{ ansible_user }}
+          # Host        : {{ inventory_hostname }}
+          # Ansible User: {{ ansible_facts['user_id'] | default(ansible_env['USER'] | default('unknown')) }}
           # Become User : {{ ansible_become_user | default('root') }}
           #
 
