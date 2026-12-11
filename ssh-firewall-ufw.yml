@@ -108,4 +108,4 @@
 
     - name: Display UFW status
       ansible.builtin.debug:
-        msg: "{{ ufw_status.stdout_lines | join ('\n') }}"
+        msg: "{{ ufw_status.stdout_lines | trim }}"
