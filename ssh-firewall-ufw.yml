@@ -88,7 +88,7 @@
         mode: "0644"
         content: "{{ openssh_profile_content_updated }}"
       when: openssh_profile_content_updated is defined and openssh_profile_content_updated != openssh_profile_content_current
-  
+
     - name: Allow SSH service through its app profile
       community.general.ufw:
         rule: allow
@@ -108,4 +108,4 @@
 
     - name: Display UFW status
       ansible.builtin.debug:
-        msg: "{{ ufw_status.stdout_lines }}"
+        msg: "{{ ufw_status.stdout_lines | join ('\n') }}"
