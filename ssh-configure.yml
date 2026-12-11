@@ -31,16 +31,27 @@
           # Become User : {{ ansible_become_user | default('root') }}
           #
 
-    - name: Validate SSH port
-      ansible.builtin.assert:
-        that:
-          - ssh_port | int >= 1
-          - ssh_port | int <= 65535
-        fail_msg: "ssh_port must be between 1 and 65535"
-
     - name: set ports list
       set_fact:
         ssh_ports: "{{ [defaults.ssh_port, ssh_port | int] | unique }}"
+
+    - name: check number of ports
+      ansible.builtin.assert:
+        that:
+          - ssh_ports | length > 0
+        fail_msg: "No SSH ports defined"
+
+    - name: Validate SSH ports
+      ansible.builtin.assert:
+        that:
+          - item | int >= 1
+          - item | int <= 65535
+        fail_msg: "{{ item }} : ssh_port must be between 1 and 65535"
+      with_items: "{{ ssh_ports }}"
+      loop_control:
+        loop_var: item
+        
+
 
   tasks:
     - name: Ensure SSH drop-in directory exists
