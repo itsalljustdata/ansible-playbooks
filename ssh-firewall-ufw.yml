@@ -78,7 +78,7 @@
           {{
             openssh_profile_content_current
             | regex_replace('(?m)^ports=.*$', 'ports=' ~ (ssh_ports_all | join(',')) ~ '/tcp')
-          }} 
+          }}
 
     - name: Write UFW OpenSSH app profile with updated ports
       ansible.builtin.copy:
