@@ -1,0 +1,79 @@
+---
+- name: Validate target path
+  ansible.builtin.assert:
+    that:
+      - target_path_entry is string
+      - target_path_entry | length > 0
+      - target_path_entry.startswith('/')
+    fail_msg: "target_path entries must be non-empty absolute paths"
+
+- name: Set target path variables
+  ansible.builtin.set_fact:
+    target_path_current: "{{ target_path_entry | regex_replace('/+$', '') }}"
+    slash_target_path_current: "{{ '' if target_path_entry.startswith('/') else '/' }}"
+
+- name: Set full mount point
+  ansible.builtin.set_fact:
+    full_path_mount_point_current: "{{ mount_point | regex_replace('/+$', '') }}/{{ hostname }}{{ slash_target_path_current }}{{ target_path_current }}"
+
+- name: "Ensure full path mount point exists: {{ target_path_current }}"
+  ansible.builtin.file:
+    path: "{{ full_path_mount_point_current }}"
+    state: directory
+    recurse: true
+
+- name: "Find top-level directories in: {{ target_path_current }}"
+  ansible.builtin.find:
+    paths: "{{ full_path_mount_point_current }}"
+    file_type: directory
+    recurse: false
+  register: data_etc_dirs_current
+
+- name: "Check current status of corresponding paths in {{ target_path_current }}"
+  ansible.builtin.stat:
+    path: "{{ target_path_current }}/{{ item.path | basename }}"
+    follow: false
+  loop: "{{ data_etc_dirs_current.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  register: etc_target_stats_current
+
+- name: "Copy missing files from {{ target_path_current }}/<dir> to mount before swapping"
+  ansible.builtin.command:
+    cmd: "rsync -aAX --ignore-existing {{ target_path_current }}/{{ item.item.path | basename }}/ {{ item.item.path }}/"
+  loop: "{{ etc_target_stats_current.results }}"
+  loop_control:
+    label: "{{ item.item.path | basename }}"
+  when:
+    - item.stat.exists
+    - item.stat.isdir
+    - not item.stat.islnk
+  changed_when: true
+
+- name: "Atomically rename directories in {{ target_path_current }} and create symlinks"
+  ansible.builtin.shell: |
+    set -e
+    mv "{{ target_path_current }}/{{ dir_name }}" "{{ target_path_current }}/{{ dir_name }}.orig"
+    ln -s "{{ full_path_mount_point_current }}/{{ dir_name }}" "{{ target_path_current }}/{{ dir_name }}"
+  args:
+    executable: /bin/bash
+  vars:
+    dir_name: "{{ item.item.path | basename }}"
+  loop: "{{ etc_target_stats_current.results }}"
+  loop_control:
+    label: "{{ dir_name }}"
+  when:
+    - item.stat.exists
+    - item.stat.isdir
+    - not item.stat.islnk
+
+- name: "Create missing symlinks under {{ target_path_current }}"
+  ansible.builtin.file:
+    src: "{{ item.item.path }}"
+    dest: "{{ target_path_current }}/{{ item.item.path | basename }}"
+    state: link
+  loop: "{{ etc_target_stats_current.results }}"
+  loop_control:
+    label: "{{ item.item.path | basename }}"
+  when:
+    - not item.stat.exists
