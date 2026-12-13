@@ -1,0 +1,86 @@
+---
+- name: Symlink existing /mnt/data/<hostname>{{ target_path }} subdirectories into {{ target_path }}
+  hosts: all
+  become: true
+  vars:
+
+    defaults: {
+      mount_point: "/mnt/data",
+      target_path: "/etc",
+      hostname: "{{ ansible_facts['hostname'] }}",
+      move_folder: "move-folder-to-mountpoint.sh",
+      move_folder_script: "/usr/local/bin/{{ move_folder }}"
+    }
+   
+    mount_point: "{{ mount_point | default(defaults.mount_point) }}"
+    hostname: "{{ hostname | default(defaults.hostname) }}"
+    target_path: "{{ target_path | default(defaults.target_path) }}"
+
+    slash_target_path: "{{ '/' if target_path[0] != '/' else '' }}"
+    
+    full_path_moint_point: "{{ mount_point }}/{{ hostname }}{{ slash_target_path }}{{ target_path }}"
+
+  tasks:
+
+    - name: Find all top-level directories in /mnt/data/<hostname>{{ target_path }}
+      ansible.builtin.find:
+        paths: "{{ full_path_moint_point }}"
+        file_type: directory
+        recurse: false
+      register: data_etc_dirs
+
+    - name: Check current status of corresponding paths in {{ target_path }}
+      ansible.builtin.stat:
+        path: "{{ target_path }}/{{ item.path | basename }}"
+        follow: false
+      loop: "{{ data_etc_dirs.files }}"
+      loop_control:
+        label: "{{ item.path | basename }}"
+      register: etc_target_stats
+
+    - name: Copy missing files from {{ target_path }}/<dir> to /mnt/data before swapping
+      ansible.builtin.command:
+        cmd: "rsync -aAX --ignore-existing {{ target_path }}/{{ item.item.path | basename }}/ {{ item.item.path }}/"
+      loop: "{{ etc_target_stats.results }}"
+      loop_control:
+        label: "{{ item.item.path | basename }}"
+      when:
+        - item.stat.exists
+        - item.stat.isdir
+        - not item.stat.islnk
+      changed_when: true
+
+    - name: Atomically rename {{ target_path }}/<dir> to .orig and create symlink
+      ansible.builtin.shell: |
+        set -e
+        mv "{{ target_path }}/{{ dir_name }}" "{{ target_path }}/{{ dir_name }}.orig"
+        ln -s "{{ full_path_moint_point }}/{{ dir_name }}" "{{ target_path }}/{{ dir_name }}"
+      args:
+        executable: /bin/bash
+      vars:
+        dir_name: "{{ item.item.path | basename }}"
+      loop: "{{ etc_target_stats.results }}"
+      loop_control:
+        label: "{{ dir_name }}"
+      when:
+        - item.stat.exists
+        - item.stat.isdir
+        - not item.stat.islnk
+
+    - name: Create symlink when {{ target_path }}/<dir> does not exist yet
+      ansible.builtin.file:
+        src: "{{ item.item.path }}"
+        dest: "{{ target_path }}/{{ item.item.path | basename }}"
+        state: link
+      loop: "{{ etc_target_stats.results }}"
+      loop_control:
+        label: "{{ item.item.path | basename }}"
+      when:
+        - not item.stat.exists
+
+    - name: Copy move-folder-to-mountpoint.sh to /usr/local/bin
+      ansible.builtin.copy:
+        src: "scripts/{{ move_folder }}"
+        dest: "{{ move_folder_script }}"
+        mode: '0755'
+        force: false
