@@ -14,12 +14,16 @@
       move_folder_script: "/usr/local/bin/{{ move_folder }}"
     }
 
-    effective_mount_point: "{{ mount_point | default(defaults.mount_point) }}"
-    effective_hostname: "{{ hostname | default(defaults.hostname) }}"
-    effective_target_path: "{{ target_path | default(defaults.target_path) }}"
-    effective_move_folder: "{{ move_folder | default(defaults.move_folder) }}"
-    effective_move_folder_script: "{{ move_folder_script | default('/usr/local/bin/' ~ effective_move_folder) }}"
-    target_paths: "{{ [effective_target_path] if effective_target_path is string else effective_target_path }}"
+
+    effective: {
+      mount_point: "{{ mount_point | default(defaults.mount_point) }}",
+      hostname: "{{ hostname | default(defaults.hostname) }}",
+      target_path: "{{ target_path | default(defaults.target_path) }}",
+      move_folder: "{{ move_folder | default(defaults.move_folder) }}",
+      move_folder_script: "{{ move_folder_script | default('/usr/local/bin/' ~ (move_folder | default(defaults.move_folder))) }}"
+    }
+
+    target_paths: "{{ [effective.target_path] if effective.target_path is string else effective.target_path }}"
 
   tasks:
 
@@ -32,7 +36,7 @@
 
     - name: Copy move-folder-to-mountpoint.sh to /usr/local/bin
       ansible.builtin.copy:
-        src: "scripts/{{ effective_move_folder }}"
-        dest: "{{ effective_move_folder_script }}"
+        src: "scripts/{{ effective.move_folder }}"
+        dest: "{{ effective.move_folder_script }}"
         mode: '0755'
         force: false

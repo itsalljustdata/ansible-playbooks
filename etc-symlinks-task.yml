@@ -14,7 +14,7 @@
 
 - name: Set full mount point
   ansible.builtin.set_fact:
-    full_path_mount_point_current: "{{ effective_mount_point | regex_replace('/+$', '') }}/{{ effective_hostname }}{{ slash_target_path_current }}{{ target_path_current }}"
+    full_path_mount_point_current: "{{ effective.mount_point | regex_replace('/+$', '') }}/{{ effective.hostname }}{{ slash_target_path_current }}{{ target_path_current }}"
 
 - name: "Ensure full path mount point exists: {{ target_path_current }}"
   ansible.builtin.file:
