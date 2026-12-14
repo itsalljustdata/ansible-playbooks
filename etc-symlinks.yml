@@ -1,6 +1,7 @@
 ---
 - name: Symlink existing /mnt/data/<hostname>{{ target_path }} subdirectories into {{ target_path }}
-  hosts: all
+  hosts: 127.0.0.1
+  connection: local
   become: true
   vars:
 
