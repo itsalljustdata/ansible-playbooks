@@ -13,7 +13,7 @@
       move_folder_script: "/usr/local/bin/{{ move_folder }}"
     }
    
-    mount_point: "{{ mount_point | default(defaults.mount_point) }}"
+    mp: "{{ mount_point | default(defaults.mount_point) }}"
     hostname: "{{ hostname | default(defaults.hostname) }}"
     target_path: "{{ target_path | default(defaults.target_path) }}"
     target_paths: "{{ [target_path] if target_path is string else target_path }}"
