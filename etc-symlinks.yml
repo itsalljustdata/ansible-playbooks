@@ -23,13 +23,21 @@
       move_folder_script: "{{ move_folder_script | default('/usr/local/bin/' ~ (move_folder | default(defaults.move_folder))) }}"
     }
 
-    target_paths: "{{ [effective.target_path] if effective.target_path is string else effective.target_path }}"
+  pre_tasks:
+
+    - name: Set effective.target_paths
+      ansible.builtin.set_fact:
+        effective: "{{ effective | combine({'target_paths': [effective.target_path] if effective.target_path is string else effective.target_path}) }}"
 
   tasks:
 
+    - name: Debug effective variables
+      ansible.builtin.debug:
+        msg: "{{ effective | to_nice_json }}"
+
     - name: Process target paths
       ansible.builtin.include_tasks: etc-symlinks-task.yml
-      loop: "{{ target_paths }}"
+      loop: "{{ effective.target_paths }}"
       loop_control:
         loop_var: target_path_entry
         label: "{{ target_path_entry }}"
