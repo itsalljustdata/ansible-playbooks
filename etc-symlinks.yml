@@ -3,6 +3,7 @@
   hosts: 127.0.0.1
   connection: local
   become: true
+  gather_facts: true
   vars:
 
     defaults: {
@@ -12,11 +13,11 @@
       move_folder: "move-folder-to-mountpoint.sh",
       move_folder_script: "/usr/local/bin/{{ move_folder }}"
     }
-   
-    mp: "{{ mount_point | default(defaults.mount_point) }}"
-    hostname: "{{ hostname | default(defaults.hostname) }}"
-    target_path: "{{ target_path | default(defaults.target_path) }}"
-    target_paths: "{{ [target_path] if target_path is string else target_path }}"
+
+    effective_mount_point: "{{ mount_point | default(defaults.mount_point) }}"
+    effective_hostname: "{{ hostname | default(defaults.hostname) }}"
+    effective_target_path: "{{ target_path | default(defaults.target_path) }}"
+    target_paths: "{{ [effective_target_path] if effective_target_path is string else effective_target_path }}"
 
   tasks:
 
