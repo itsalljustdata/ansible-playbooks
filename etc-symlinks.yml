@@ -33,7 +33,7 @@
 
     - name: Debug effective variables
       ansible.builtin.debug:
-        msg: "{{ effective | to_nice_json }}"
+        var: effective
 
     - name: Process target paths
       ansible.builtin.include_tasks: etc-symlinks-task.yml
