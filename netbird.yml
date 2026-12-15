@@ -7,31 +7,91 @@
 
   vars:
 
-    debug_display_on: "{{ debug_display | default(false) }}"
+    constants: {
+      redacted_setup_key: "[**REDACTED_SETUP_KEY**]"
+    }
 
-    param_netbird_setup_key: "{{ netbird_setup_key | default(lookup('env', 'NETBIRD_SETUP_KEY')) }}"
-    param_netbird_extra_args: "{{ netbird_extra_args | default([]) }}"
-    param_netbird_owner: "{{ netbird_owner | default(lookup('env', 'USER')) }}"
-    extra_args_str: >-
+    defaults: {
+      debug_display: true,
+      netbird_setup_key: "{{ lookup('env', 'NETBIRD_SETUP_KEY') | default('**NETBIRD_SETUP_KEY**') }}",
+      netbird_extra_args: [],
+      netbird_owner: "{{ lookup('env', 'USER') }}",
+      netbird_helper_url: "https://pkgs.netbird.io/install.sh"
+    }
+
+
+    effective: {
+      debug_display: "{{ debug_display | default(defaults.debug_display) }}",
+      netbird_setup_key: "{{ netbird_setup_key | default(defaults.netbird_setup_key) }}",
+      netbird_extra_args: "{{ netbird_extra_args | default(defaults.netbird_extra_args) }}",
+      netbird_owner: "{{ netbird_owner | default(defaults.netbird_owner) }}",
+      netbird_helper_url: "{{ netbird_helper_url | default(defaults.netbird_helper_url) }}"
+    }
+
+    # extra_args_str: >-
+    #   {{
+    #     effective.netbird_extra_args
+    #     if effective.netbird_extra_args is string
+    #     else (effective.netbird_extra_args | join(' '))
+    #   }}
+    cmd_up_debug: >-
       {{
-        param_netbird_extra_args
-        if param_netbird_extra_args is string
-        else (param_netbird_extra_args | join(' '))
+        ['netbird', 'up', '--setup-key', constants.redacted_setup_key]
+        + (effective.netbird_extra_args | ansible.builtin.split
+          if effective.netbird_extra_args is string
+          else effective.netbird_extra_args)
       }}
+    cmd_up_actual: >-
+      {{
+        cmd_up_debug
+            | map('regex_replace', '^' ~ (constants.redacted_setup_key | regex_escape) ~ '$',
+                  effective.netbird_setup_key)
+            | list
+      }}
+
+    commands_debug: {
+      cmd_which: ['which', 'netbird'],
+      cmd_install: ['curl', '-fsSL', effective.netbird_helper_url, '|', 'sh'],
+      cmd_up: cmd_up_debug,
+      cmd_claim: ['netbird', 'profile', 'claim', 'default', '--owner', effective.netbird_owner],
+      cmd_profile_sel: ['netbird', 'profile', 'select', 'default'],
+      cmd_down: ['netbird', 'down'],
+      cmd_status: ['netbird', 'status'],
+      cmd_status_yaml: ['netbird', 'status', '--yaml']
+    }
     
+    commands: >-
+      {{
+        commands_debug | combine({
+          'cmd_up': cmd_up_actual
+        })
+      }}
 
   pre_tasks:
-    - name: Require a NetBird setup key
+    - name: Require mandatory NetBird fields
       ansible.builtin.assert:
         that:
-          - param_netbird_setup_key is defined
-          - param_netbird_setup_key | trim | length > 0
-        fail_msg: "Provide netbird_setup_key through -e or NETBIRD_SETUP_KEY."
+          - item.value is defined
+          - item.value | trim | length > 0
+        fail_msg: "Provide {{ item.key }} through -e{{ ' or environment variable ' ~ item.env if item.env else '' }}."
+      loop:
+        - { key: 'netbird_setup_key', value: "{{ effective.netbird_setup_key }}", env: 'NETBIRD_SETUP_KEY' }
+        - { key: 'netbird_owner', value: "{{ effective.netbird_owner }}", env: Null }
+      no_log: true
 
   tasks:
+
+    - name: Display commands
+      when: effective.debug_display
+      ansible.builtin.debug:
+        msg: "{{ item | regex_replace('^cmd_', '') }}: {{ commands_debug[item] | join(' ') }}"
+      loop: "{{ commands_debug.keys() | list }}"
+      loop_control:
+        label: ""
+
     - name: Check whether netbird is installed
       ansible.builtin.command:
-        cmd: which netbird
+        argv: "{{ commands.cmd_which }}"
       register: netbird_which
       changed_when: false
       failed_when: false
@@ -43,7 +103,7 @@
     - name: Display NetBird binary path
       ansible.builtin.debug:
         msg: "{{ netbird_bin }}"
-      when: debug_display_on
+      when: effective.debug_display
 
     - name: Install netbird
       when: netbird_which.rc != 0
@@ -51,16 +111,14 @@
 
       - name: Install NetBird using the official convenience script
         ansible.builtin.shell:
-          cmd: curl -fsSL https://pkgs.netbird.io/install.sh | sh
+          argv: "{{ commands.cmd_install }}"
         args:
           executable: /bin/bash
         changed_when: true
 
     - name: Check NetBird enrollment status
       ansible.builtin.command:
-        argv:
-          - netbird
-          - status
+        argv: "{{ commands.cmd_status }}"
       register: netbird_status
       changed_when: false
       failed_when: false
@@ -82,28 +140,13 @@
         msg: "{{ netbird_status.stdout_lines }}"
       when: not enrollment_required
 
-    - name: set enroll command
-      ansible.builtin.set_fact:
-        netbird_enroll_cmd: "netbird up --setup-key {{ param_netbird_setup_key }} {{ extra_args_str }}"
-
-    - name: Display enroll command
-      when: debug_display_on
-      ansible.builtin.debug:
-        msg: "{{ netbird_enroll_cmd }}"
-
     - name: Enroll current machine with NetBird setup key
       when: enrollment_required
       block:
 
       - name: Claim NetBird profile
         ansible.builtin.command:
-          argv:
-            - netbird
-            - profile
-            - claim
-            - default
-            - --owner
-            - "{{ param_netbird_owner }}"
+          argv: "{{ commands.cmd_claim }}"
         become: true
         register: netbird_profile_claim
         changed_when: netbird_profile_claim.rc == 0
@@ -113,11 +156,7 @@
 
       - name: Select NetBird profile
         ansible.builtin.command:
-          argv:
-            - netbird
-            - profile
-            - select
-            - default
+          argv: "{{ commands.cmd_profile_select }}"
         become: true
         register: netbird_profile_select
         changed_when: netbird_profile_select.rc == 0
@@ -125,20 +164,25 @@
       - name: Ensure NetBird is logged out before enrollment
         become: true
         ansible.builtin.command:
-          cmd: "netbird down"
+          argv: "{{ commands.cmd_down }}"
         ignore_errors: true
 
       - name: Enroll current machine with setup key
         become: true
         ansible.builtin.command:
-          cmd: "{{ netbird_enroll_cmd }}"
+          argv: "{{ commands.cmd_up }}"
+        register: netbird_enroll_result
+        until: >-
+          netbird_enroll_result.rc == 0 or
+          ('DeadlineExceeded' not in netbird_enroll_result.stderr and
+           'context deadline exceeded' not in (netbird_enroll_result.stderr | lower))
+        retries: 3
+        delay: 15
+        no_log: true
 
       - name: Verify NetBird status
         ansible.builtin.command:
-          argv:
-            - netbird
-            - status
-            - --yaml
+          argv: "{{ commands.cmd_status_yaml }}"
         register: netbird_status_after
         changed_when: false
 
@@ -150,4 +194,4 @@
       - name: Display NetBird status (after enrollment)
         ansible.builtin.debug:
           msg: "{{ netbird_status_after.stdout_lines }}"
-        when: debug_display_on
+        when: effective.debug_display
