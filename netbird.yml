@@ -16,6 +16,7 @@
       netbird_setup_key: "{{ lookup('env', 'NETBIRD_SETUP_KEY') | default('**NETBIRD_SETUP_KEY**') }}",
       netbird_extra_args: [],
       netbird_owner: "{{ lookup('env', 'USER') }}",
+      netbird_profile_name: "default",
       netbird_helper_url: "https://pkgs.netbird.io/install.sh"
     }
 
@@ -25,6 +26,7 @@
       netbird_setup_key: "{{ netbird_setup_key | default(defaults.netbird_setup_key) }}",
       netbird_extra_args: "{{ netbird_extra_args | default(defaults.netbird_extra_args) }}",
       netbird_owner: "{{ netbird_owner | default(defaults.netbird_owner) }}",
+      netbird_profile_name: "{{ netbird_profile_name | default(defaults.netbird_profile_name) }}",
       netbird_helper_url: "{{ netbird_helper_url | default(defaults.netbird_helper_url) }}"
     }
 
@@ -51,11 +53,13 @@
 
     commands_debug: {
       cmd_which: ['which', 'netbird'],
-      cmd_install: ['curl', '-fsSL', effective.netbird_helper_url, '|', 'sh'],
+      cmd_install: ['curl', '-fsSL', "{{ effective.netbird_helper_url }} | sh"],
       cmd_up: "{{ cmd_up_debug }}",
-      cmd_claim: "{{ ['netbird', 'profile', 'claim', 'default', '--owner', effective.netbird_owner] }}",
-      cmd_profile_sel: ['netbird', 'profile', 'select', 'default'],
       cmd_down: ['netbird', 'down'],
+      cmd_profile_claim: ['netbird', 'profile', 'claim', "{{ effective.netbird_profile_name }}", '--owner', "{{ effective.netbird_owner }}"],
+      cmd_profile_list: ['netbird', 'profile', 'list'],
+      cmd_profile_add: ['netbird', 'profile', 'add', "{{ effective.netbird_profile_name }}"],
+      cmd_profile_select: ['netbird', 'profile', 'select', "{{ effective.netbird_profile_name }}"],
       cmd_status: ['netbird', 'status'],
       cmd_status_yaml: ['netbird', 'status', '--yaml']
     }
@@ -122,6 +126,9 @@
       register: netbird_status
       changed_when: false
       failed_when: false
+      until: netbird_status.rc == 0
+      retries: 3
+      delay: 15
 
     - name: Determine enrollment and SSH configuration state
       ansible.builtin.set_fact:
@@ -154,10 +161,42 @@
       when: enrollment_required or ssh_configuration_required
       block:
 
+      - name: List NetBird profiles before enrollment
+        when: enrollment_required
+        ansible.builtin.command:
+          argv: "{{ commands.cmd_profile_list }}"
+        register: netbird_profile_list
+        changed_when: false
+        become: true
+
+      - name: Display NetBird profiles before enrollment
+        when: enrollment_required and effective.debug_display
+        ansible.builtin.debug:
+          msg: "{{ netbird_profile_list.stdout_lines }}"
+
+      - name: Determine whether the requested NetBird profile exists
+        when: enrollment_required
+        ansible.builtin.set_fact:
+          netbird_profile_exists: >-
+            {{
+              netbird_profile_list.stdout_lines
+              | select('match', '^\\s*' ~ (effective.netbird_profile_name | regex_escape) ~ '(\\s|$)')
+              | list
+              | length > 0
+            }}
+
+      - name: Add the requested NetBird profile when missing
+        when: enrollment_required and not netbird_profile_exists
+        ansible.builtin.command:
+          argv: "{{ commands.cmd_profile_add }}"
+        become: true
+        register: netbird_profile_add
+        changed_when: netbird_profile_add.rc == 0
+
       - name: Claim NetBird profile
         when: enrollment_required
         ansible.builtin.command:
-          argv: "{{ commands.cmd_claim }}"
+          argv: "{{ commands.cmd_profile_claim }}"
         become: true
         register: netbird_profile_claim
         changed_when: netbird_profile_claim.rc == 0
@@ -168,7 +207,7 @@
       - name: Select NetBird profile
         when: enrollment_required
         ansible.builtin.command:
-          argv: "{{ commands.cmd_profile_sel }}"
+          argv: "{{ commands.cmd_profile_select }}"
         become: true
         register: netbird_profile_select
         changed_when: netbird_profile_select.rc == 0
@@ -210,6 +249,20 @@
           - "'SSH Server: Enabled' in netbird_status_after.stdout"
         fail_msg: "NetBird SSH server is not enabled; check client settings and management policy."
       when: "'--allow-server-ssh' in cmd_up_debug or '--allow-server-ssh=true' in cmd_up_debug"
+
+    - name: Capture NetBird status after connecting
+      ansible.builtin.command:
+        argv: "{{ commands.cmd_status_yaml }}"
+      register: netbird_status_yaml
+      changed_when: false
+      when: enrollment_required or ssh_configuration_required
+
+    - name: Write NetBird status after connecting
+      ansible.builtin.copy:
+        content: "{{ netbird_status_yaml.stdout }}"
+        dest: "{{ ansible_env.HOME }}/netbird_status.yaml"
+        mode: '0600'
+      when: enrollment_required or ssh_configuration_required
 
     - name: Display NetBird connection status
       ansible.builtin.debug:
