@@ -32,12 +32,6 @@
       yaml_location: "{{ yaml_location | default(defaults.yaml_location) }}"
     }
 
-    # extra_args_str: >-
-    #   {{
-    #     effective.netbird_extra_args
-    #     if effective.netbird_extra_args is string
-    #     else (effective.netbird_extra_args | join(' '))
-    #   }}
     cmd_up_debug: >-
       {{
         ['netbird', 'up', '--setup-key', constants.redacted_setup_key]
@@ -54,8 +48,8 @@
       }}
 
     commands_debug: {
-      cmd_which: ['which', 'netbird'],
       helper_url: ["{{ effective.netbird_helper_url }}"],
+      cmd_which: ['which', 'netbird'],
       cmd_up: "{{ cmd_up_debug }}",
       cmd_down: ['netbird', 'down'],
       cmd_profile_claim: ['netbird', 'profile', 'claim', "{{ effective.netbird_profile_name }}", '--owner', "{{ effective.netbird_owner }}"],
@@ -245,21 +239,23 @@
       retries: 3
       delay: 15
 
-    - name: Capture NetBird status after connecting
-      ansible.builtin.command:
-        argv: "{{ commands.cmd_status_yaml }}"
-      register: netbird_status_yaml
-      changed_when: false
-      when: enrollment_required or connection_recovery_required
+    - name: Display NetBird
+      when: effective.debug_display or enrollment_required or connection_recovery_required
+      block:
 
-    - name: Write NetBird status after connecting
-      ansible.builtin.copy:
-        content: "{{ netbird_status_yaml.stdout }}"
-        dest: "{{ effective.yaml_location }}"
-        mode: '0600'
-      when: enrollment_required or connection_recovery_required
+        - name: Capture NetBird status after connecting
+          ansible.builtin.command:
+            argv: "{{ commands.cmd_status_yaml }}"
+          register: netbird_status_yaml
+          changed_when: false
 
-    - name: Display NetBird connection status
-      ansible.builtin.debug:
-        msg: "{{ netbird_status_after.stdout_lines }}"
-      when: effective.debug_display
+        - name: Write NetBird status after connecting
+          ansible.builtin.copy:
+            content: "{{ netbird_status_yaml.stdout }}"
+            dest: "{{ effective.yaml_location }}"
+            mode: '0600'
+          when: effective.yaml_location | length > 0
+
+        - name: Display NetBird connection status
+          ansible.builtin.debug:
+            msg: "{{ netbird_status_after.stdout_lines }}"
