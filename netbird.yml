@@ -2,7 +2,7 @@
 - name: Enroll current machine in NetBird
   hosts: 127.0.0.1
   connection: local
-  gather_facts: true
+  gather_facts: false
   become: false
 
   vars:
@@ -17,7 +17,8 @@
       netbird_extra_args: [],
       netbird_owner: "{{ lookup('env', 'USER') }}",
       netbird_profile_name: "default",
-      netbird_helper_url: "https://pkgs.netbird.io/install.sh"
+      netbird_helper_url: "https://pkgs.netbird.io/install.sh",
+      yaml_location: "{{ lookup('env', 'HOME') }}/netbird_status.yaml"
     }
 
 
@@ -27,7 +28,8 @@
       netbird_extra_args: "{{ netbird_extra_args | default(defaults.netbird_extra_args) }}",
       netbird_owner: "{{ netbird_owner | default(defaults.netbird_owner) }}",
       netbird_profile_name: "{{ netbird_profile_name | default(defaults.netbird_profile_name) }}",
-      netbird_helper_url: "{{ netbird_helper_url | default(defaults.netbird_helper_url) }}"
+      netbird_helper_url: "{{ netbird_helper_url | default(defaults.netbird_helper_url) }}",
+      yaml_location: "{{ yaml_location | default(defaults.yaml_location) }}"
     }
 
     # extra_args_str: >-
@@ -53,7 +55,7 @@
 
     commands_debug: {
       cmd_which: ['which', 'netbird'],
-      cmd_install: ['curl', '-fsSL', "{{ effective.netbird_helper_url }} | sh"],
+      helper_url: ["{{ effective.netbird_helper_url }}"],
       cmd_up: "{{ cmd_up_debug }}",
       cmd_down: ['netbird', 'down'],
       cmd_profile_claim: ['netbird', 'profile', 'claim', "{{ effective.netbird_profile_name }}", '--owner', "{{ effective.netbird_owner }}"],
@@ -130,7 +132,7 @@
       retries: 3
       delay: 15
 
-    - name: Determine enrollment and SSH configuration state
+    - name: Determine enrollment and connection recovery state
       ansible.builtin.set_fact:
         enrollment_required: >-
           {{
@@ -140,11 +142,11 @@
              'SessionExpired' in netbird_status.stdout or
              'Not connected' in netbird_status.stdout)
           }}
-        ssh_configuration_required: >-
+        connection_recovery_required: >-
           {{
             netbird_status.rc == 0 and
-            ('--allow-server-ssh' in cmd_up_debug or '--allow-server-ssh=true' in cmd_up_debug) and
-            'SSH Server: Disabled' in netbird_status.stdout
+            'Management: Connected' in netbird_status.stdout and
+            'Signal: Disconnected' in netbird_status.stdout
           }}
 
     - name: Fail if NetBird status cannot be read
@@ -157,8 +159,8 @@
         msg: "{{ netbird_status.stdout_lines }}"
       when: effective.debug_display
 
-    - name: Connect NetBird and apply requested SSH settings
-      when: enrollment_required or ssh_configuration_required
+    - name: Connect or recover NetBird connection
+      when: enrollment_required or connection_recovery_required
       block:
 
       - name: List NetBird profiles before enrollment
@@ -212,11 +214,11 @@
         register: netbird_profile_select
         changed_when: netbird_profile_select.rc == 0
 
-      - name: Disconnect NetBird before applying settings
+      - name: Disconnect NetBird before recovering the connection
         become: true
         ansible.builtin.command:
           argv: "{{ commands.cmd_down }}"
-        when: ssh_configuration_required
+        when: connection_recovery_required
 
       - name: Connect NetBird with requested options
         become: true
@@ -243,26 +245,19 @@
       retries: 3
       delay: 15
 
-    - name: Verify requested NetBird SSH server is enabled
-      ansible.builtin.assert:
-        that:
-          - "'SSH Server: Enabled' in netbird_status_after.stdout"
-        fail_msg: "NetBird SSH server is not enabled; check client settings and management policy."
-      when: "'--allow-server-ssh' in cmd_up_debug or '--allow-server-ssh=true' in cmd_up_debug"
-
     - name: Capture NetBird status after connecting
       ansible.builtin.command:
         argv: "{{ commands.cmd_status_yaml }}"
       register: netbird_status_yaml
       changed_when: false
-      when: enrollment_required or ssh_configuration_required
+      when: enrollment_required or connection_recovery_required
 
     - name: Write NetBird status after connecting
       ansible.builtin.copy:
         content: "{{ netbird_status_yaml.stdout }}"
-        dest: "{{ ansible_env.HOME }}/netbird_status.yaml"
+        dest: "{{ effective.yaml_location }}"
         mode: '0600'
-      when: enrollment_required or ssh_configuration_required
+      when: enrollment_required or connection_recovery_required
 
     - name: Display NetBird connection status
       ansible.builtin.debug:
