@@ -29,12 +29,19 @@
       ansible.builtin.set_fact:
         effective: "{{ effective | combine({'target_paths': [effective.target_path] if effective.target_path is string else effective.target_path}) }}"
 
-  tasks:
-
     - name: Debug effective variables
       ansible.builtin.debug:
         var: effective
 
+    - name: Ensure effective mount point is available
+      ansible.builtin.command: findmnt -n "{{ effective.mount_point }}"
+      register: effective_mount_ok
+      retries: 30
+      delay: 2
+      until: effective_mount_ok.rc == 0
+      changed_when: false
+
+  tasks:
     - name: Process target paths
       ansible.builtin.include_tasks: etc-symlinks-task.yml
       loop: "{{ effective.target_paths }}"
